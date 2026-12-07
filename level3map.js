@@ -665,16 +665,23 @@ function varietyTable(list){
   RACKS.forEach(rk => TIERS.forEach(t => { const c = rk.tiers[t]; crops[c] = (crops[c] || 0) + posOf(rk.id); }));
   list.forEach(x => { if (!(x.crop in crops)) crops[x.crop] = 0; });
   const names = Object.keys(crops).sort((a, b) => a.localeCompare(b));
-  let h = '<table class="nl-table"><thead><tr><th>Variety</th><th>Trays with crops</th><th>Before 1 Oct</th><th>From 1 Oct</th><th>Total plants</th></tr></thead><tbody>';
-  let tT = 0, tF = 0, tB = 0, tA = 0, tR = 0, tN = 0, tM = 0;
+  const td = today();
+  const dash = (n) => n ? n : "-";
+  const two = (t, p) => t ? t + ' <small style="opacity:.7;">tray' + (t === 1 ? "" : "s") + '</small><br><small style="opacity:.7;">' + p + ' plants</small>' : "-";
+  let h = '<div style="overflow-x:auto;"><table class="nl-table"><thead><tr><th>Variety</th><th>Trays with crops</th><th>Old crops to be removed (Tray)</th><th>Disposed (wilted)</th><th>New MF crops (Tray)</th><th>New transplant (trays)</th><th>New transplant (plants)</th><th>Approved cultivar</th><th>Other cultivar</th><th>Total plants</th></tr></thead><tbody>';
+  let tT = 0, tF = 0, tB = 0, tA = 0, tR = 0, tM = 0, tDp = 0, tDt = 0, tNt = 0, tNp = 0, tAt = 0, tAp = 0, tOt = 0, tOp = 0;
   names.forEach(v => {
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
-    const rp = sumPl(l), np = 0;
+    const rp = sumPl(l);
     const fb = l.filter(x => x.date && x.date < CUT).length, fa = l.filter(x => x.date && x.date >= CUT).length;
-    tT += maxT; tF += l.length; tB += fb; tA += fa; tR += rp; tN += np; tM += mp;
-    h += '<tr><td>' + esc(v) + (maxT ? "" : ' <span class="nl-n">(sample)</span>') + '</td><td>' + l.length + (maxT ? ' / ' + maxT : "") + '</td><td>' + fb + '</td><td>' + fa + '</td><td>' + (rp + np) + (maxT ? ' / ' + mp : "") + '</td></tr>';
+    const nw = l.filter(x => x.date === td), nwp = sumPl(nw);
+    const ds = (state.history || []).filter(x => x.crop === v && x.exitType === "disposed" && x.exitDate === td), dsp = ds.reduce((a, x) => a + (x.plants || 0), 0), dst = new Set(ds.map(x => x.k)).size;
+    const ot = l.filter(x => x.cv), ap = l.filter(x => !x.cv), otp = sumPl(ot), app = sumPl(ap);
+    tT += maxT; tF += l.length; tB += fb; tA += fa; tR += rp; tM += mp; tDp += dsp; tDt += dst; tNt += nw.length; tNp += nwp; tAt += ap.length; tAp += app; tOt += ot.length; tOp += otp;
+    h += '<tr><td>' + esc(v) + (maxT ? "" : ' <span class="nl-n">(sample)</span>') + '</td><td>' + l.length + (maxT ? ' / ' + maxT : "") + '</td><td>' + fb + '</td><td>' + (dsp ? dsp + ' <small style="opacity:.7;">plants</small>' + (dst ? '<br><small style="opacity:.7;">' + dst + ' tray' + (dst === 1 ? "" : "s") + '</small>' : "") : "-") + '</td><td>' + fa + '</td><td>' + dash(nw.length) + '</td><td>' + dash(nwp) + '</td><td>' + two(ap.length, app) + '</td><td>' + (ot.length ? '<span style="color:#1e6fb8;font-weight:700;">' + two(ot.length, otp) + '</span>' + '<br><small style="color:#1e6fb8;">' + esc([...new Set(ot.map(x => x.cv))].join(", ")) + '</small>' : "-") + '</td><td>' + rp + (maxT ? ' / ' + mp : "") + '</td></tr>';
   });
-  return h + '<tr class="nl-total"><td>Total</td><td>' + tF + ' / ' + tT + '</td><td>' + tB + '</td><td>' + tA + '</td><td>' + (tR + tN) + ' / ' + tM + '</td></tr></tbody></table>';
+  h += '<tr class="nl-total"><td>Total</td><td>' + tF + ' / ' + tT + '</td><td>' + tB + '</td><td>' + (tDp ? tDp + ' plants<br><small>' + tDt + ' tray' + (tDt === 1 ? "" : "s") + '</small>' : "-") + '</td><td>' + tA + '</td><td>' + dash(tNt) + '</td><td>' + dash(tNp) + '</td><td>' + two(tAt, tAp) + '</td><td>' + two(tOt, tOp) + '</td><td>' + tR + ' / ' + tM + '</td></tr></tbody></table></div>';
+  return h + '<p class="hint" style="margin-top:8px;">As of ' + esc(fmtFull(td)) + '. New transplant = trays planted today. Disposed (wilted) = plants disposed today with the Dispose button. Approved cultivar + Other cultivar = Trays with crops and Total plants. Other cultivar = trays flagged "Different cultivar" in the tray window.</p>';
 }
 
 // South: trays 3-13 of T6-T4 on 3S2, T3-T1 on 3S1; trays 1-2 of all tiers on the Buffer tank.
