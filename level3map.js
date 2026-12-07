@@ -124,6 +124,8 @@ const STYLE = `
 .l3m-cell{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-height:78px;padding:3px 2px 3px;overflow:hidden;box-sizing:border-box}
 .l3m-cell .tp{display:flex;justify-content:space-between;align-items:center;min-height:13px;padding:0 1px}
 .l3m-cell .tp strong.pp{font-size:12px;font-weight:900;color:#1f9d3a;line-height:1}
+.l3m-cell .tp strong.cvm{font-size:11px;font-weight:900;color:#fff;background:#1e6fb8;border-radius:4px;padding:1px 4px;line-height:1.1;margin-left:2px}
+.l3m-cell .tp .lft{display:flex;align-items:center;gap:2px}
 .l3m-cell .tp em{margin-left:auto;font-size:9.5px;font-style:normal;font-weight:800;color:#9a4a3a;line-height:1}
 .l3m-cell .ft{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:2px;margin-top:auto;padding-top:2px;min-height:15px}
 .l3m-cell .ft>*{flex:0 0 auto}
@@ -245,7 +247,7 @@ function init(){
   document.body.appendChild(ov);
   root.addEventListener("click", onClick);
   ov.addEventListener("click", onClick);
-  ov.addEventListener("change", (e) => { if (e.target && e.target.id === "l3mCrop"){ const n = document.getElementById("l3mCropNew"); if (n){ n.style.display = e.target.value === "__new__" ? "" : "none"; if (e.target.value === "__new__") n.focus(); } } });
+  ov.addEventListener("change", (e) => { if (e.target && e.target.id === "l3mCv"){ const n = document.getElementById("l3mCvName"); if (n){ n.style.display = e.target.checked ? "" : "none"; if (e.target.checked) n.focus(); } } if (e.target && e.target.id === "l3mCrop"){ const n = document.getElementById("l3mCropNew"); if (n){ n.style.display = e.target.value === "__new__" ? "" : "none"; if (e.target.value === "__new__") n.focus(); } } });
   const ro = document.createElement("div"); ro.className = "l3r"; ro.id = "l3rOverlay"; document.body.appendChild(ro);
   ro.addEventListener("click", onRecClick); ro.addEventListener("change", onRecChange);
   onAuthStateChanged(auth, (user) => { isAdmin = !!user; if (!isAdmin) sel.clear(); render(); });
@@ -374,6 +376,7 @@ function logDiff(prev, next, by){
       if (plOf(a, ca) !== plOf(b, cb)) f.push("Plants " + plOf(a, ca) + " → " + plOf(b, cb));
       if ((a.type === "old" ? "old" : "new") !== (b.type === "old" ? "old" : "new")) f.push("Type " + (a.type === "old" ? "old" : "new") + " → " + (b.type === "old" ? "old" : "new") + " crop");
       if (!!a.pest !== !!b.pest) f.push(b.pest ? "P mark added" : "P mark removed");
+      if ((a.cv || "") !== (b.cv || "")) f.push(!a.cv ? "Different cultivar added: " + b.cv : !b.cv ? "Different cultivar removed (was " + a.cv + ")" : "Cultivar " + a.cv + " → " + b.cv);
       return { k, c: f };
     };
     out.push(mk("edit", { keys: ed, ch: ed.map(chg) }));
@@ -413,6 +416,7 @@ function legacyUndo(e){
       const tierCrop = cropAt(q.r, q.t); if (x.crop && x.crop !== tierCrop) tr.crop = x.crop;
       const have = (partial ? plOf(T[k], x.crop) : 0) + (x.plants || 0);
       setPl(tr, have, x.crop);
+      if (x.cv) tr.cv = x.cv;
       if (partial && T[k]){ ["pest"].forEach(f => { if (T[k][f]) tr[f] = T[k][f]; }); }
       ub[k] = tr; ua[k] = cur(k); eb[k] = null; ea[k] = E[k] || null; hn.push(x);
     }
@@ -593,11 +597,11 @@ function cellHtml(r, t, p){
   let title = label(r, t, p) + " · " + cropAt(r, t) + (r === "N" && t <= 2 ? (isSalted(r, t, p) ? " · salted tank 3N1" : " · normal tank 3N2") : "") + (isBuffer(r, t, p) ? " · BUFFER tank (no nutrients, for crops ready to harvest)" : "");
   if (tr){
     const age = daysBetween(tr.date, today());
-    title += " · " + (smp ? "SAMPLE: " + cropHere : off ? "HOLDS " + cropHere + " (wrong tier)" : cropHere) + (pre ? " · BEFORE 1 OCT — to be removed" : "") + (aged ? " · " + ageDays + " DAYS since transplant — harvest first" : "") + (fresh ? " · NEW — planted within 2 days" : "") + " · planted " + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + " · " + plOf(tr, cropHere) + " plants · " + (tr.type === "old" ? "old crop" : "new crop") + (isAdmin && tr.pest ? " · pest (P)" : "");
+    title += " · " + (smp ? "SAMPLE: " + cropHere : off ? "HOLDS " + cropHere + " (wrong tier)" : cropHere) + (pre ? " · BEFORE 1 OCT — to be removed" : "") + (aged ? " · " + ageDays + " DAYS since transplant — harvest first" : "") + (fresh ? " · NEW — planted within 2 days" : "") + " · planted " + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + " · " + plOf(tr, cropHere) + " plants · " + (tr.type === "old" ? "old crop" : "new crop") + (isAdmin && tr.pest ? " · pest (P)" : "") + (tr.cv ? " · DIFFERENT CULTIVAR: " + tr.cv : "");
   } else title += " · empty" + (emp ? " (" + emp + (eo.d ? " since " + fmtFull(eo.d) : "") + ")" : "");
   const pl = tr && plOf(tr, cropHere) !== ppt(cropHere) ? plOf(tr, cropHere) : "";
   const chips = ((off || smp) ? '<s class="cr">' + esc(SHORT[cropHere] || cropHere) + '</s>' : "") + (aged ? '<var class="ag">' + ageDays + 'd</var>' : "") + (mid ? '<var class="md">' + ageDays + 'd</var>' : "") + (ageDays != null && ageDays >= 0 && ageDays < MID_FROM ? '<var class="dn">' + ageDays + 'd</var>' : "") + (fresh ? '<var class="nw">NEW</var>' : "");
-  return '<button type="button" class="' + cls + '" data-action="cell" data-k="' + k + '" title="' + esc(title) + '"><span class="tp">' + (tr && tr.pest ? '<strong class="pp">P</strong>' : "") + (pl !== "" ? '<em>' + pl + '</em>' : "") + '</span><b>' + p + '</b><i>' + (tr ? esc(fmtShort(tr.date)) : emp ? emp + (eo.d ? "<br>" + esc(fmtShort(eo.d)) : "") : "&nbsp;") + '</i><span class="ft">' + chips + '</span></button>';
+  return '<button type="button" class="' + cls + '" data-action="cell" data-k="' + k + '" title="' + esc(title) + '"><span class="tp"><span class="lft">' + (tr && tr.pest ? '<strong class="pp">P</strong>' : "") + (tr && tr.cv ? '<strong class="cvm">V</strong>' : "") + '</span>' + (pl !== "" ? '<em>' + pl + '</em>' : "") + '</span><b>' + p + '</b><i>' + (tr ? esc(fmtShort(tr.date)) : emp ? emp + (eo.d ? "<br>" + esc(fmtShort(eo.d)) : "") : "&nbsp;") + '</i><span class="ft">' + chips + '</span></button>';
 }
 
 function rackHtml(rk){
@@ -776,7 +780,7 @@ function historySection(){
   h += '<div style="overflow-x:auto;"><table class="nl-table"><thead><tr><th>Left</th><th>Crop</th><th>Tray</th><th>Planted</th><th>Plants</th><th>Type</th><th>Result</th></tr></thead><tbody>';
   h0.slice(0, 200).forEach(x => {
     const q = parseKey(x.k);
-    h += '<tr><td>' + fmtFull(x.exitDate) + '</td><td>' + esc(x.crop) + '</td><td>' + (q ? label(q.r, q.t, q.p) : esc(x.k)) + '</td><td>' + fmtFull(x.date) + '</td><td>' + (x.plants || "") + '</td><td>' + (x.type === "old" ? "Old crop" : "New crop") + '</td><td>' + (x.exitType === "harvested" ? "Harvested" : "Disposed") + (x.note && /^partial/.test(x.note) ? " · " + esc(x.note) : "") + '</td></tr>';
+    h += '<tr><td>' + fmtFull(x.exitDate) + '</td><td>' + esc(x.crop) + (x.cv ? ' <small style="color:#1e6fb8;font-weight:700;">(' + esc(x.cv) + ')</small>' : '') + '</td><td>' + (q ? label(q.r, q.t, q.p) : esc(x.k)) + '</td><td>' + fmtFull(x.date) + '</td><td>' + (x.plants || "") + '</td><td>' + (x.type === "old" ? "Old crop" : "New crop") + '</td><td>' + (x.exitType === "harvested" ? "Harvested" : "Disposed") + (x.note && /^partial/.test(x.note) ? " · " + esc(x.note) : "") + '</td></tr>';
   });
   return h + '</tbody></table></div>';
 }
@@ -845,7 +849,7 @@ const val = (id) => document.getElementById(id).value;
 const typeSel = (v) => '<select id="l3mType"><option value="new"' + (v !== "old" ? " selected" : "") + '>New crop</option><option value="old"' + (v === "old" ? " selected" : "") + '>Old crop</option></select>';
 
 const sampleNames = () => [...new Set(Object.values(state.trays).map(t => t && t.crop).filter(c => c && !CROP_ORDER.includes(c)))].sort();
-const cropSel = (tierCrop, cur, pest) => {
+const cropSel = (tierCrop, cur, pest, cv) => {
   const samples = sampleNames(); if (cur && !CROP_ORDER.includes(cur) && !samples.includes(cur)) samples.push(cur);
   return '<div class="field"><label>Crop in this tray</label><select id="l3mCrop">' +
     CROP_ORDER.map(c => '<option value="' + esc(c) + '"' + (c === cur ? " selected" : "") + '>' + esc(c) + (c === tierCrop ? " (this tier)" : "") + '</option>').join("") +
@@ -853,7 +857,9 @@ const cropSel = (tierCrop, cur, pest) => {
     '<option value="__new__">Other — type a new name…</option></select>' +
     '<input type="text" id="l3mCropNew" maxlength="40" placeholder="Name of the sample / test crop" style="display:none;margin-top:6px;">' +
     '<div class="hint" style="margin:4px 0 0;font-size:12px;">Wrong tier turns orange. A typed-in sample crop turns purple. Press and hold a tray to drag it to another slot.</div></div>' +
-    '<div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;"><input type="checkbox" id="l3mPest" style="width:20px;height:20px;"' + (pest ? " checked" : "") + '> Mark this tray with a green P</label></div>';
+    '<div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;"><input type="checkbox" id="l3mPest" style="width:20px;height:20px;"' + (pest ? " checked" : "") + '> Mark this tray with a green P</label></div>' +
+    '<div class="field"><label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;"><input type="checkbox" id="l3mCv" style="width:20px;height:20px;"' + (cv ? " checked" : "") + '> Different cultivar (not the usual variety)</label>' +
+    '<input type="text" id="l3mCvName" maxlength="40" placeholder="Which crop / cultivar is it?" value="' + esc(cv && cv !== "?" ? cv : "") + '" style="margin-top:6px;' + (cv ? "" : "display:none;") + '"></div>';
 };
 
 function openTray(k){
@@ -866,13 +872,13 @@ function openTray(k){
     openModal(head + '<div class="sub">Empty tray (' + (q.r === "N" ? "North" : "South") + ' rack, tier ' + q.t + ', position ' + q.p + ')' + (cur ? ' · currently marked <b>' + cur + '</b>' : '') + '.</div>' +
       '<div class="field"><label>Label this empty tray</label><div class="field" style="margin:0 0 8px;"><label style="font-size:11px;">Date</label><input type="date" id="l3mEmpDate" value="' + today() + '"></div><div class="nl-btnrow"><button class="btn" data-m="emptyMark" data-v="dirty" data-k="' + k + '" style="background:#dcc7ab;border-color:#8a5a2b;">Dirty — needs cleaning</button><button class="btn" data-m="emptyMark" data-v="clean" data-k="' + k + '" style="background:#e1f0fa;">Clean</button>' + (cur ? '<button class="btn" data-m="emptyMark" data-v="" data-k="' + k + '">Clear label</button>' : '') + '</div></div>' +
       '<div class="sub" style="margin-top:10px;"><b>Or transplant a crop into it:</b></div>' +
-      '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + today() + '"></div><div class="field"><label>New or old crop</label>' + typeSel("new") + '</div></div>' + cropSel(tierCrop, tierCrop, false) + plantsField(crop, "") + status +
+      '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + today() + '"></div><div class="field"><label>New or old crop</label>' + typeSel("new") + '</div></div>' + cropSel(tierCrop, tierCrop, false, "") + plantsField(crop, "") + status +
       '<div class="modal-actions"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveTray" data-k="' + k + '">Transplant</button></div>');
     return;
   }
   const age = daysBetween(tr.date, today());
-  openModal(head + '<div class="sub">' + plural(1, "tray") + ' · ' + plOf(tr, crop) + ' plants · planted ' + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + '</div>' +
-    '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + esc(tr.date || "") + '"></div><div class="field"><label>New or old crop</label>' + typeSel(tr.type === "old" ? "old" : "new") + '</div></div>' + cropSel(tierCrop, crop, tr.pest) + plantsField(crop, tr.plants && plOf(tr, crop) !== ppt(crop) ? plOf(tr, crop) : "") + status +
+  openModal(head + '<div class="sub">' + plural(1, "tray") + ' · ' + plOf(tr, crop) + ' plants · planted ' + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + (tr.cv ? ' · <b style="color:#1e6fb8;">cultivar: ' + esc(tr.cv) + '</b>' : '') + '</div>' +
+    '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + esc(tr.date || "") + '"></div><div class="field"><label>New or old crop</label>' + typeSel(tr.type === "old" ? "old" : "new") + '</div></div>' + cropSel(tierCrop, crop, tr.pest, tr.cv) + plantsField(crop, tr.plants && plOf(tr, crop) !== ppt(crop) ? plOf(tr, crop) : "") + status +
     '<div class="field"><label>Plants to harvest or dispose (blank = whole tray, ' + plOf(tr, crop) + ')</label><input type="number" inputmode="numeric" id="l3mOut" min="1" step="1" placeholder="whole tray"></div>' +
     '<div class="nl-btnrow"><button class="btn primary" data-m="trayExit" data-kind="harvested" data-k="' + k + '">Harvested</button><button class="btn danger" data-m="trayExit" data-kind="disposed" data-k="' + k + '">Dispose</button></div>' +
     '<div class="modal-actions"><div style="display:flex;gap:6px;"><button class="btn danger" data-m="trayRemove" data-k="' + k + '">Entered by mistake — empty it</button></div><div style="display:flex;gap:6px;"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveTray" data-k="' + k + '">Save</button></div></div>');
@@ -883,10 +889,12 @@ function saveTray(k){
   let crop = val("l3mCrop") || tierCrop;
   if (crop === "__new__"){ crop = val("l3mCropNew").trim(); if (!crop) return alert("Type a name for the new crop."); }
   const pest = document.getElementById("l3mPest") && document.getElementById("l3mPest").checked;
+  const cvOn = document.getElementById("l3mCv") && document.getElementById("l3mCv").checked, cv = cvOn ? val("l3mCvName").trim() : "";
+  if (cvOn && !cv) return alert("Type which crop / cultivar this tray is.");
   mutate(s => {
     const tr = s.trays[k];
-    if (tr){ if (crop !== tierCrop) tr.crop = crop; else delete tr.crop; if (pest) tr.pest = true; else delete tr.pest; setPl(tr, pl, crop); tr.date = date; tr.type = type; }
-    else { s.trays[k] = { date, ready, readyDate: ready ? d : null, type }; if (crop !== tierCrop) s.trays[k].crop = crop; if (pest) s.trays[k].pest = true; setPl(s.trays[k], pl, crop); }
+    if (tr){ if (crop !== tierCrop) tr.crop = crop; else delete tr.crop; if (pest) tr.pest = true; else delete tr.pest; if (cv) tr.cv = cv; else delete tr.cv; setPl(tr, pl, crop); tr.date = date; tr.type = type; }
+    else { s.trays[k] = { date, ready, readyDate: ready ? d : null, type }; if (crop !== tierCrop) s.trays[k].crop = crop; if (pest) s.trays[k].pest = true; if (cv) s.trays[k].cv = cv; setPl(s.trays[k], pl, crop); }
   }).then(ok => { if (ok) closeModal(); });
 }
 
@@ -956,6 +964,7 @@ function takePlants(s, keys, amt, kind, date, note){
     const tr = s.trays[k]; if (!tr) continue;
     const crop = cropOfKey(k, s.trays), have = plOf(tr, crop), take = Math.min(have, left);
     const base = { k, crop, date: tr.date, readyDate: tr.readyDate || null, type: tr.type === "old" ? "old" : "new", exitType: kind, exitDate: date };
+    if (tr.cv) base.cv = tr.cv;
     if (take >= have){ s.history.push(Object.assign(base, { plants: have, note: note || "" })); delete s.trays[k]; s.empties = s.empties || {}; s.empties[k] = "dirty|" + (date || today()); }
     else { s.history.push(Object.assign(base, { plants: take, note: "partial (" + take + " of " + have + ")" + (note ? " · " + note : "") })); tr.plants = have - take; }
     left -= take; took += take;
@@ -971,6 +980,7 @@ function partialExit(k, kind, out){
   mutate(s => {
     const tr = s.trays[k]; if (!tr) return;
     s.history.push({ k, crop, plants: out, date: tr.date, readyDate: tr.readyDate || null, type: tr.type === "old" ? "old" : "new", exitType: kind, exitDate: date, note: "partial (" + out + " of " + have + ")" });
+    if (tr.cv) s.history[s.history.length - 1].cv = tr.cv;
     tr.plants = have - out;
   }).then(ok => { if (ok) closeModal(); });
 }
