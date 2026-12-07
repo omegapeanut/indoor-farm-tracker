@@ -44,7 +44,7 @@ function parseKey(k){ const m = /^([NS])(\d)-(\d+)$/.exec(k); return m ? { r: m[
 const cropOfKey = (k, trays) => { const q = parseKey(k); if (!q) return ""; const tr = (trays || state.trays)[k]; return (tr && tr.crop) || cropAt(q.r, q.t); };
 const tierCropOfKey = (k) => { const q = parseKey(k); return q ? cropAt(q.r, q.t) : ""; };
 
-let state = { trays: {}, history: [], empties: {}, log: [] };
+let state = { trays: {}, history: [], empties: {}, log: [], planner: {} };
 let multi = false;
 let logN = 20, logWho = "all";
 const openSec = new Set();
@@ -126,6 +126,20 @@ const STYLE = `
 .l3m-cell .tp strong.pp{font-size:12px;font-weight:900;color:#1f9d3a;line-height:1}
 .l3m-cell .tp strong.cvm{font-size:11px;font-weight:900;color:#fff;background:#1e6fb8;border-radius:4px;padding:1px 4px;line-height:1.1;margin-left:2px}
 .l3m-cell .tp .lft{display:flex;align-items:center;gap:2px}
+.hp-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hp-t{border-collapse:collapse;font-size:13px;min-width:1180px;width:100%}
+.hp-t th{background:#35473a;color:#fff;font-size:11px;font-weight:700;padding:6px 5px;text-align:center;border:1px solid rgba(255,255,255,.25);line-height:1.2}
+.hp-t th.b{background:#4f6b57}
+.hp-t td{border:1px solid rgba(0,0,0,.18);padding:4px 5px;text-align:center;vertical-align:middle}
+.hp-t td.cr{text-align:left;font-weight:800;white-space:nowrap;position:sticky;left:0;background:#f7f3ee}
+.hp-t tr.tot td{background:#d3dccf;font-weight:800}
+.hp-t td.rd{background:#c6efce;color:#1f5d2a;font-weight:700}
+.hp-t td.ng{color:#c00000;font-weight:700}
+.hp-t .wk th{background:transparent;color:#6b6b6b;border:0;font-weight:500;padding:2px}
+.hp-in{font:inherit;font-size:13px;width:100%;box-sizing:border-box;border:1px solid rgba(0,0,0,.2);border-radius:6px;padding:4px 6px;background:#fff8dc;color:#1a3fb5}
+.hp-in.n{width:62px;text-align:center}
+.hp-in.t{min-width:170px}
+.hp-ro{display:block;min-width:120px;text-align:left;white-space:pre-wrap}
 .l3m-cell .tp em{margin-left:auto;font-size:9.5px;font-style:normal;font-weight:800;color:#9a4a3a;line-height:1}
 .l3m-cell .ft{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:2px;margin-top:auto;padding-top:2px;min-height:15px}
 .l3m-cell .ft>*{flex:0 0 auto}
@@ -246,6 +260,7 @@ function init(){
   ov.innerHTML = '<div class="modal nl-modal" id="l3mModal"></div>';
   document.body.appendChild(ov);
   root.addEventListener("click", onClick);
+  root.addEventListener("change", (e) => { const t = e.target; if (t && t.dataset && t.dataset.pl){ const i = t.dataset.pl.lastIndexOf("|"); savePlanner(t.dataset.pl.slice(0, i), t.dataset.pl.slice(i + 1), t.value); } });
   ov.addEventListener("click", onClick);
   ov.addEventListener("change", (e) => { if (e.target && e.target.id === "l3mCv"){ const n = document.getElementById("l3mCvName"); if (n){ n.style.display = e.target.checked ? "" : "none"; if (e.target.checked) n.focus(); } } if (e.target && e.target.id === "l3mCrop"){ const n = document.getElementById("l3mCropNew"); if (n){ n.style.display = e.target.value === "__new__" ? "" : "none"; if (e.target.value === "__new__") n.focus(); } } });
   const ro = document.createElement("div"); ro.className = "l3r"; ro.id = "l3rOverlay"; document.body.appendChild(ro);
@@ -254,7 +269,7 @@ function init(){
   onSnapshot(REF, (snap) => {
     if (snap.exists()){
       const d = snap.data();
-      state = { trays: d.trays && typeof d.trays === "object" ? d.trays : {}, history: Array.isArray(d.history) ? d.history : [], empties: d.empties && typeof d.empties === "object" ? d.empties : {}, log: Array.isArray(d.log) ? d.log : [] };
+      state = { trays: d.trays && typeof d.trays === "object" ? d.trays : {}, history: Array.isArray(d.history) ? d.history : [], empties: d.empties && typeof d.empties === "object" ? d.empties : {}, log: Array.isArray(d.log) ? d.log : [], planner: d.planner && typeof d.planner === "object" ? d.planner : {} };
     }
     loaded = true; loadError = "";
     render();
@@ -818,6 +833,54 @@ function harvestDays(){
   return h + '</tbody></table></div>';
 }
 
+const HP_CROPS = [["Mini Red Romaine Lettuce", "Mini Red Romaine Lettuce", 20], ["Crystal Green Lettuce", "Crystal Green Lettuce", 20], ["Red Coral Lettuce", "Red Coral", 20], ["Garland Chrysanthemum", "Chrysanthemum", 10], ["Ice Plant", "Ice Plant", 20], ["Kale", "Kale", 45], ["Swiss Chard", "Swiss Chard", 5], ["Mizuna", "Mizuna", 20], ["Sorrel", "Sorrel", 20], ["Mustard", "Mustard", 5], ["Perilla", "Perilla", 10]];
+const HP_BANDS = [[0, 7, "Day 1 - 7"], [8, 14, "Day 8 - 14"], [15, 21, "Day 15 - 21"], [22, 28, "Day 22 - 28"], [29, 35, "Day 29 - 35"], [36, 42, "Day 36 - 42"], [43, 49, "Day 43 - 49"], [50, 99999, "50+"]];
+const HP_MIN = 5, HP_FALLBACK = 45;
+function addDaysKey(key, n){ const d = toDate(key); d.setDate(d.getDate() + n); return toKey(d); }
+function plannerHtml(){
+  const td = today(), pl = state.planner || {}, admin = isAdmin;
+  const live = occ().filter(x => !x.cv);
+  const hv = {};
+  (state.history || []).forEach(x => { if (x.exitType !== "harvested" || x.cv) return; const dd = daysBetween(x.date, x.exitDate); if (dd == null || dd < HP_MIN) return; (hv[x.crop] = hv[x.crop] || []).push(dd); });
+  const num = (n) => n ? n.toLocaleString("en-US") : "-";
+  let tOrd = 0, tQty = 0, tRdy = 0, tGrow = 0, tHv = 0; const tB = HP_BANDS.map(() => 0);
+  let body = "";
+  HP_CROPS.forEach(([farm, label, defOrd]) => {
+    const p = pl[farm] || {}, ord = p.order != null && p.order !== "" ? Number(p.order) : defOrd;
+    const l = live.filter(x => x.crop === farm).map(x => ({ age: x.date ? daysBetween(x.date, td) : null, date: x.date, n: trayPlants(x) }));
+    const qty = l.reduce((a, x) => a + x.n, 0);
+    const h = hv[farm] || [], avg = h.length ? h.reduce((a, b) => a + b, 0) / h.length : null;
+    const auto = avg == null ? HP_FALLBACK : Math.round(avg), ovr = Number(p.ready) > 0 ? Math.round(Number(p.ready)) : null, ready = ovr || auto;
+    const bands = HP_BANDS.map(([lo, hi]) => l.filter(x => x.age != null && x.age >= lo && x.age <= hi).reduce((a, x) => a + x.n, 0));
+    const rdy = l.filter(x => x.age != null && x.age >= ready).reduce((a, x) => a + x.n, 0);
+    const dates = l.map(x => x.date).filter(Boolean).sort();
+    const first = dates.length ? addDaysKey(dates[0], ready) : null, isReady = first && first <= td;
+    tOrd += ord || 0; tQty += qty; tRdy += rdy; tGrow += qty - rdy; tHv += h.length; bands.forEach((b, i) => { tB[i] += b; });
+    const gap = qty - (ord || 0);
+    const inN = (f, v, ph) => admin ? '<input class="hp-in n" type="number" inputmode="numeric" min="0" data-pl="' + esc(farm) + '|' + f + '" value="' + (v == null ? "" : esc(v)) + '"' + (ph ? ' placeholder="' + ph + '"' : "") + '>' : '<span>' + (v == null || v === "" ? "-" : esc(v)) + '</span>';
+    const inT = (f) => admin ? '<input class="hp-in t" type="text" maxlength="200" data-pl="' + esc(farm) + '|' + f + '" value="' + esc(p[f] || "") + '">' : '<span class="hp-ro">' + esc(p[f] || "") + '</span>';
+    body += '<tr><td class="cr">' + esc(label) + '</td><td>' + inN("order", ord, "") + '</td><td' + (isReady ? ' class="rd"' : "") + '>' + (first ? esc(fmtShort(first)) : (qty ? "-" : "No stock")) + '</td><td><b>' + num(qty) + '</b></td>' +
+      bands.map(b => '<td>' + num(b) + '</td>').join("") +
+      '<td' + (rdy ? ' class="rd"' : "") + '>' + num(rdy) + '</td><td>' + num(qty - rdy) + '</td><td' + (gap < 0 ? ' class="ng"' : "") + '>' + (gap ? gap.toLocaleString("en-US") : "-") + '</td><td>' + (avg == null ? "" : (Math.round(avg * 10) / 10).toFixed(1)) + '</td><td>' + h.length + '</td><td>' + inN("ready", ovr, String(auto)) + '</td><td>' + inT("supply") + '</td><td>' + inT("chef") + '</td></tr>';
+  });
+  const head = '<tr class="wk"><th></th><th></th><th></th><th></th>' + HP_BANDS.map((b, i) => '<th>WK' + (i + 1) + '</th>').join("") + '<th colspan="9"></th></tr>' +
+    '<tr><th>Crop</th><th>Winter Order (PP)</th><th>1st Harvest Date</th><th>Quantity (PP in farm)</th>' + HP_BANDS.map(b => '<th class="b">' + b[2] + '</th>').join("") + '<th>Ready now (PP)</th><th>Still growing (PP)</th><th>Farm vs order (PP)</th><th>Avg days to harvest</th><th>Harvests logged</th><th>Ready at (days)</th><th>Supply options</th><th>Chef comments</th></tr>';
+  const tot = '<tr class="tot"><td class="cr">Total</td><td>' + num(tOrd) + '</td><td></td><td>' + num(tQty) + '</td>' + tB.map(b => '<td>' + num(b) + '</td>').join("") + '<td>' + num(tRdy) + '</td><td>' + num(tGrow) + '</td><td>' + (tQty - tOrd).toLocaleString("en-US") + '</td><td></td><td>' + tHv + '</td><td></td><td></td><td></td></tr>';
+  return '<p class="hint">As of ' + esc(fmtFull(td)) + '. Plants in the farm today by age since transplant, approved cultivar only (trays flagged as a different cultivar are left out). Ready now = trays at or past the Ready-at days. Ready at = the crop\'s average days to harvest from your harvest history' + (admin ? ' (type a number in the box to override it; blank = automatic, 45 if there is no history)' : '') + '. 1st Harvest Date = oldest tray + Ready-at days (green = ready now). Harvests under ' + HP_MIN + ' days are ignored in the average.' + (admin ? '' : ' Log in as admin to edit the order, supply options and chef comments.') + '</p>' +
+    '<div class="hp-wrap"><table class="hp-t"><thead>' + head + '</thead><tbody>' + body + tot + '</tbody></table></div>';
+}
+async function savePlanner(crop, field, value){
+  if (!isAdmin || !loaded) return;
+  const next = clone(state); next.planner = next.planner || {};
+  const p = (next.planner[crop] = next.planner[crop] || {});
+  let v = String(value).trim();
+  if (field === "order" || field === "ready"){ if (v === "") delete p[field]; else { const n = Math.round(Number(v)); if (!(n >= 0)) return; p[field] = n; } }
+  else { if (v === "") delete p[field]; else p[field] = v.slice(0, 200); }
+  if (!Object.keys(p).length) delete next.planner[crop];
+  state = next; render();
+  try { await setDoc(REF, next); } catch (err){ alert("Couldn't save: " + err.message); }
+}
+
 function render(){
   if (!root) return;
   const list = occ();
@@ -843,6 +906,7 @@ function render(){
   { const hs = harvestStats(), n = Object.values(hs).reduce((s, a) => s + a.length, 0);
     h += cblk("hdays", "08", "Harvest days by crop", () => harvestDays(), n ? plural(n, "harvest") : ""); }
   h += cblk("hist", "09", "History", () => historySection());
+  h += cblk("hplan", "10", "Harvest planner", () => plannerHtml());
   h += '</div>';
   root.innerHTML = h;
   if (rec) renderRec();
