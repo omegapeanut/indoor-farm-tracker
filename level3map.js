@@ -48,6 +48,8 @@ let state = { trays: {}, history: [], empties: {}, log: [], planner: {} };
 let multi = false;
 let logN = 20, logWho = "all";
 const openSec = new Set();
+const touched = new Map(); let touchTimer = null;
+const noU = (t) => { if (!t) return t; const o = Object.assign({}, t); delete o.u; return o; };
 let loaded = false, isAdmin = false, loadError = "", showHistory = false, showDates = true, last = null;
 const sel = new Set();
 
@@ -134,6 +136,9 @@ const STYLE = `
 .vt-s{opacity:.62;font-size:12px}
 .vt-o{color:#1e6fb8;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
 .vt-tot td{background:#d3dccf;font-weight:800;border-bottom:0}
+.l3m-cell.rec:not(.dirty){box-shadow:inset 0 0 0 3px #1e6fb8}
+.l3m-cell.recp:not(.dirty){animation:l3rec 1.1s ease-in-out infinite}
+@keyframes l3rec{0%,100%{box-shadow:inset 0 0 0 3px #1e6fb8,inset 0 0 0 0 rgba(30,111,184,0)}50%{box-shadow:inset 0 0 0 4px #1e6fb8,inset 0 0 16px 7px rgba(30,111,184,.5)}}
 .hp-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .hp-t{border-collapse:collapse;font-size:13px;min-width:1180px;width:100%}
 .hp-t th{background:#35473a;color:#fff;font-size:11px;font-weight:700;padding:6px 5px;text-align:center;border:1px solid rgba(255,255,255,.25);line-height:1.2}
@@ -285,6 +290,17 @@ function init(){
   render();
 }
 
+function markEdited(prev, next){
+  const me = whoName(auth.currentUser), nowIso = new Date().toISOString(), keys = new Set([...Object.keys(prev.trays || {}), ...Object.keys(next.trays || {}), ...Object.keys(prev.empties || {}), ...Object.keys(next.empties || {})]);
+  keys.forEach(k => {
+    const a = (prev.trays || {})[k], b = (next.trays || {})[k], ea = (prev.empties || {})[k], eb = (next.empties || {})[k];
+    if (JSON.stringify(noU(a) || null) !== JSON.stringify(noU(b) || null) || (!b && ea !== eb)){
+      if (b) b.u = { by: me, t: nowIso };
+      touched.set(k, Date.now());
+    }
+  });
+  clearTimeout(touchTimer); touchTimer = setTimeout(() => { render(); }, 10200);
+}
 async function mutate(fn){
   if (!isAdmin){ alert("Log in as admin to make changes."); return false; }
   if (!loaded){ alert("Still loading — try again in a moment."); return false; }
@@ -293,6 +309,7 @@ async function mutate(fn){
   fn(next);
   next.empties = next.empties || {};
   Object.keys(next.empties).forEach(k => { if (next.trays[k]) delete next.empties[k]; });
+  markEdited(state, next);
   try { const ents = logDiff(state, next, whoName(auth.currentUser)); if (ents.length) next.log = ents.concat(Array.isArray(next.log) ? next.log : []).slice(0, 600); next.log.forEach((x, i) => { if (i >= 40){ delete x.ub; delete x.ua; delete x.eb; delete x.ea; delete x.hn; } }); } catch (err){ console.warn("log", err); }
   state = next;
   render();
@@ -361,7 +378,9 @@ function whoName(u){
   const n = e.split("@")[0].replace(/[^a-z0-9]+/g, " ").trim();
   return n ? n.charAt(0).toUpperCase() + n.slice(1) : "Unknown";
 }
-function logDiff(prev, next, by){
+function logDiff(prevR, nextR, by){
+  const stripU = (tr) => { const o = {}; Object.keys(tr || {}).forEach(k => { o[k] = noU(tr[k]); }); return o; };
+  const prev = Object.assign({}, prevR, { trays: stripU(prevR.trays) }), next = Object.assign({}, nextR, { trays: stripU(nextR.trays) });
   const sigOf = (tr, k, trays) => tr.date + "|" + (tr.type === "old" ? "old" : "new") + "|" + cropOfKey(k, trays);
   const out = [], now = new Date().toISOString();
   const mk = (a, o) => Object.assign({ t: now, by, a }, o);
@@ -413,7 +432,7 @@ function logDiff(prev, next, by){
     const s = new Set(e.keys || []); (e.mv || []).forEach(m => { s.add(m.from); s.add(m.to); });
     e.id = now + "-" + i + "-" + Math.random().toString(36).slice(2, 6);
     e.ub = {}; e.ua = {}; e.eb = {}; e.ea = {};
-    s.forEach(k => { e.ub[k] = (prev.trays || {})[k] || null; e.ua[k] = (next.trays || {})[k] || null; e.eb[k] = pe[k] || null; e.ea[k] = ne[k] || null; });
+    s.forEach(k => { e.ub[k] = (prevR.trays || {})[k] || null; e.ua[k] = (nextR.trays || {})[k] || null; e.eb[k] = pe[k] || null; e.ea[k] = ne[k] || null; });
     if (e.a === "harvest" || e.a === "dispose") e.hn = newHist.filter(x => s.has(x.k) && x.crop === e.crop && (x.exitType === "harvested") === (e.a === "harvest"));
   });
   return out;
@@ -497,6 +516,7 @@ async function undoEntry(id){
   Object.keys(src).forEach(k => { if (src[k] === undefined) delete src[k]; });
   next.log.unshift({ t: now, by: me, a: "undo", of: id, src });
   next.log.forEach((x, i) => { if (i >= 40){ delete x.ub; delete x.ua; delete x.eb; delete x.ea; delete x.hn; } });
+  ks.forEach(k => touched.set(k, Date.now())); clearTimeout(touchTimer); touchTimer = setTimeout(render, 10200);
   last = null; state = next; sel.clear(); render();
   try { await setDoc(REF, next); } catch (err){ alert("Couldn't save: " + err.message); }
 }
@@ -616,11 +636,11 @@ function cellHtml(r, t, p){
   const ageDays = tr && tr.date ? daysBetween(tr.date, today()) : null, aged = ageDays != null && ageDays >= AGE_ALERT, mid = ageDays != null && ageDays >= MID_FROM && ageDays <= MID_TO;
   const eo = !tr && state.empties ? empOf(state.empties[k]) : null, emp = eo ? eo.st : "";
   const smp = !!(tr && tr.crop && !CROP_ORDER.includes(tr.crop)), off = !!(tr && tr.crop && tr.crop !== tierCrop && !smp);
-  let cls = "l3m-cell" + (isSalted(r, t, p) ? " salt" : "") + (isBuffer(r, t, p) ? " buf" : "") + (tr ? " ready" : "") + (off ? " off" : "") + (smp ? " smp" : "") + (emp ? " " + emp : "") + (pre ? " pre" : "") + (aged ? " old40" : "") + (mid ? " mid" : "") + (sel.has(k) ? " sel" : "") + (fltOn() ? (fltMatch(r, t, p) ? " hl" : " dim") : "");
+  let cls = "l3m-cell" + (isSalted(r, t, p) ? " salt" : "") + (isBuffer(r, t, p) ? " buf" : "") + (tr ? " ready" : "") + (off ? " off" : "") + (smp ? " smp" : "") + (emp ? " " + emp : "") + (pre ? " pre" : "") + (aged ? " old40" : "") + (mid ? " mid" : "") + (sel.has(k) ? " sel" : "") + (fltOn() ? (fltMatch(r, t, p) ? " hl" : " dim") : "") + (touched.has(k) ? (Date.now() - touched.get(k) < 10000 ? " rec recp" : " rec") : "");
   let title = label(r, t, p) + " · " + cropAt(r, t) + (r === "N" && t <= 2 ? (isSalted(r, t, p) ? " · salted tank 3N1" : " · normal tank 3N2") : "") + (isBuffer(r, t, p) ? " · BUFFER tank (no nutrients, for crops ready to harvest)" : "");
   if (tr){
     const age = daysBetween(tr.date, today());
-    title += " · " + (smp ? "SAMPLE: " + cropHere : off ? "HOLDS " + cropHere + " (wrong tier)" : cropHere) + (pre ? " · BEFORE 1 OCT — to be removed" : "") + (aged ? " · " + ageDays + " DAYS since transplant — harvest first" : "") + (fresh ? " · NEW — planted within 2 days" : "") + " · planted " + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + " · " + plOf(tr, cropHere) + " plants · " + (tr.type === "old" ? "old crop" : "new crop") + (isAdmin && tr.pest ? " · pest (P)" : "") + (tr.cv ? " · DIFFERENT CULTIVAR: " + tr.cv : "");
+    title += " · " + (smp ? "SAMPLE: " + cropHere : off ? "HOLDS " + cropHere + " (wrong tier)" : cropHere) + (pre ? " · BEFORE 1 OCT — to be removed" : "") + (aged ? " · " + ageDays + " DAYS since transplant — harvest first" : "") + (fresh ? " · NEW — planted within 2 days" : "") + " · planted " + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + " · " + plOf(tr, cropHere) + " plants · " + (tr.type === "old" ? "old crop" : "new crop") + (isAdmin && tr.pest ? " · pest (P)" : "") + (tr.cv ? " · DIFFERENT CULTIVAR: " + tr.cv : "") + (tr.u && tr.u.t ? " · last updated by " + (tr.u.by || "?") + " " + logTime(tr.u.t).day + " " + logTime(tr.u.t).clock : "");
   } else title += " · empty" + (emp ? " (" + emp + (eo.d ? " since " + fmtFull(eo.d) : "") + ")" : "");
   const pl = tr && plOf(tr, cropHere) !== ppt(cropHere) ? plOf(tr, cropHere) : "";
   const chips = ((off || smp) ? '<s class="cr">' + esc(SHORT[cropHere] || cropHere) + '</s>' : "") + (aged ? '<var class="ag">' + ageDays + 'd</var>' : "") + (mid ? '<var class="md">' + ageDays + 'd</var>' : "") + (ageDays != null && ageDays >= 0 && ageDays < MID_FROM ? '<var class="dn">' + ageDays + 'd</var>' : "") + (fresh ? '<var class="nw">NEW</var>' : "");
@@ -909,7 +929,7 @@ function render(){
     h += '<section class="nl-block"><div class="nl-bh nl-toggle" data-action="tg" data-id="cap" style="cursor:pointer;"><span class="nl-no">01</span><span class="nl-bt">Capacity</span><span class="nl-count">' + (o ? "Show less ▴" : "Show more ▾") + '</span></div>' + cc[0] + (o ? cc[1] : "") + '</section>'; }
   let actions = "";
   if (isAdmin){
-    actions = '<div class="nl-actions"><button class="btn' + (multi ? " primary" : "") + '" data-action="multi">' + (multi ? "Selecting many: ON (tap trays, then choose an action)" : "Select many trays") + '</button>' + (last ? '<button class="btn" data-action="undo">Undo last change</button>' : '') +
+    actions = '<div class="nl-actions"><button class="btn' + (multi ? " primary" : "") + '" data-action="multi">' + (multi ? "Selecting many: ON (tap trays, then choose an action)" : "Select many trays") + '</button>' + (last ? '<button class="btn" data-action="undo">Undo last change</button>' : '') + (touched.size ? '<button class="btn" data-action="clearRec">Clear update marks (' + touched.size + ')</button>' : '') +
       (!list.length ? '<button class="btn" data-action="import">Import from the old Level 3 tracker</button>' : '') + '</div>';
   }
   h += cblk("fp", "02", "Nutrient tank position", () => floorPlan());
@@ -965,7 +985,7 @@ function openTray(k){
     return;
   }
   const age = daysBetween(tr.date, today());
-  openModal(head + '<div class="sub">' + plural(1, "tray") + ' · ' + plOf(tr, crop) + ' plants · planted ' + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + (tr.cv ? ' · <b style="color:#1e6fb8;">cultivar: ' + esc(tr.cv) + '</b>' : '') + '</div>' +
+  openModal(head + '<div class="sub">' + plural(1, "tray") + ' · ' + plOf(tr, crop) + ' plants · planted ' + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + (tr.cv ? ' · <b style="color:#1e6fb8;">cultivar: ' + esc(tr.cv) + '</b>' : '') + (tr.u && tr.u.t ? '<br><span style="font-size:12px;opacity:.75;">Last updated by <b>' + esc(tr.u.by || "?") + '</b> · ' + esc(logTime(tr.u.t).day) + ' ' + logTime(tr.u.t).clock + '</span>' : '') + '</div>' +
     '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + esc(tr.date || "") + '"></div><div class="field"><label>New or old crop</label>' + typeSel(tr.type === "old" ? "old" : "new") + '</div></div>' + cropSel(tierCrop, crop, tr.pest, tr.cv) + plantsField(crop, tr.plants && plOf(tr, crop) !== ppt(crop) ? plOf(tr, crop) : "") + status +
     '<div class="field"><label>Plants to harvest or dispose (blank = whole tray, ' + plOf(tr, crop) + ')</label><input type="number" inputmode="numeric" id="l3mOut" min="1" step="1" placeholder="whole tray"></div>' +
     '<div class="nl-btnrow"><button class="btn primary" data-m="trayExit" data-kind="harvested" data-k="' + k + '">Harvested</button><button class="btn danger" data-m="trayExit" data-kind="disposed" data-k="' + k + '">Dispose</button></div>' +
@@ -1317,6 +1337,7 @@ function onClick(e){
   else if (a === "history"){ showHistory = !showHistory; render(); }
   else if (a === "logMore"){ logN += 20; render(); }
   else if (a === "undoEntry") undoEntry(t.dataset.id);
+  else if (a === "clearRec"){ touched.clear(); render(); }
   else if (a === "logWho"){ logWho = t.dataset.who || "all"; logN = 20; render(); }
 }
 
