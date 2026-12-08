@@ -44,7 +44,8 @@ function parseKey(k){ const m = /^([NS])(\d)-(\d+)$/.exec(k); return m ? { r: m[
 const cropOfKey = (k, trays) => { const q = parseKey(k); if (!q) return ""; const tr = (trays || state.trays)[k]; return (tr && tr.crop) || cropAt(q.r, q.t); };
 const tierCropOfKey = (k) => { const q = parseKey(k); return q ? cropAt(q.r, q.t) : ""; };
 
-let state = { trays: {}, history: [], empties: {}, log: [], planner: {} };
+let state = { trays: {}, history: [], empties: {}, log: [], planner: {}, agv: null };
+let placing = false;
 let multi = false;
 let logN = 20, logWho = "all";
 const openSec = new Set();
@@ -139,6 +140,15 @@ const STYLE = `
 .l3m-cell.rec:not(.dirty){box-shadow:inset 0 0 0 3px #1e6fb8}
 .l3m-cell.recp:not(.dirty){animation:l3rec 1.1s ease-in-out infinite}
 @keyframes l3rec{0%,100%{box-shadow:inset 0 0 0 3px #1e6fb8,inset 0 0 0 0 rgba(30,111,184,0)}50%{box-shadow:inset 0 0 0 4px #1e6fb8,inset 0 0 16px 7px rgba(30,111,184,.5)}}
+.agv-rail{border-top:2px dashed #b9b4a8;margin:14px 0 6px;padding-top:2px;font-size:11px;color:#8a8576}
+.agv-box{display:flex;align-items:center;gap:14px;border:2.5px solid #35473a;border-radius:12px;background:#fff;padding:10px 14px;max-width:640px;margin:8px 0}
+.agv-tt{flex:1;min-width:0}.agv-tt b{display:block;font-size:15px;letter-spacing:.04em}.agv-tt span{font-size:11px;font-weight:800;letter-spacing:.06em;color:#35473a}.agv-tt p{margin:4px 0 0;font-size:12px;opacity:.75}
+.agv-slot{width:92px;flex:0 0 92px}.agv-slot .l3m-cell{width:92px}
+.l3m-cell.agve{border-style:dashed;opacity:.8;cursor:default;background:#faf8f3}
+.l3m-cell.agvc{border-color:#35473a;border-width:2.5px}
+.agv-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#35473a;color:#fff;padding:10px 14px;border-radius:12px;z-index:60;box-shadow:0 4px 18px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;font-size:14px}
+.agv-toast .btn{padding:4px 10px}
+.l3m-cell.placeable:not(.dim){cursor:copy}
 .hp-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .hp-t{border-collapse:collapse;font-size:13px;min-width:1180px;width:100%}
 .hp-t th{background:#35473a;color:#fff;font-size:11px;font-weight:700;padding:6px 5px;text-align:center;border:1px solid rgba(255,255,255,.25);line-height:1.2}
@@ -282,7 +292,7 @@ function init(){
   onSnapshot(REF, (snap) => {
     if (snap.exists()){
       const d = snap.data();
-      state = { trays: d.trays && typeof d.trays === "object" ? d.trays : {}, history: Array.isArray(d.history) ? d.history : [], empties: d.empties && typeof d.empties === "object" ? d.empties : {}, log: Array.isArray(d.log) ? d.log : [], planner: d.planner && typeof d.planner === "object" ? d.planner : {} };
+      state = { trays: d.trays && typeof d.trays === "object" ? d.trays : {}, history: Array.isArray(d.history) ? d.history : [], empties: d.empties && typeof d.empties === "object" ? d.empties : {}, log: Array.isArray(d.log) ? d.log : [], planner: d.planner && typeof d.planner === "object" ? d.planner : {}, agv: d.agv && d.agv.tray ? d.agv : null };
     }
     loaded = true; loadError = "";
     render();
@@ -299,6 +309,7 @@ function markEdited(prev, next){
       touched.set(k, Date.now());
     }
   });
+  if (JSON.stringify(noU(prev.agv && prev.agv.tray) || null) !== JSON.stringify(noU(next.agv && next.agv.tray) || null)) touched.set("AGV", Date.now());
   clearTimeout(touchTimer); touchTimer = setTimeout(() => { render(); }, 10200);
 }
 async function mutate(fn){
@@ -325,6 +336,7 @@ async function undo(){
   try { await setDoc(REF, prev); } catch (e){ alert("Couldn't save: " + e.message); }
 }
 
+const occAll = () => { const l = occ(), a = state.agv && state.agv.tray; if (a){ const q = parseKey(state.agv.from) || { r: "N", t: 1 }; l.push(Object.assign({ k: "AGV", r: q.r, t: q.t, p: 0 }, a, { tierCrop: cropAt(q.r, q.t), crop: a.crop || cropAt(q.r, q.t) })); } return l; };
 const occ = () => Object.keys(state.trays).map(k => Object.assign({ k }, parseKey(k), state.trays[k])).filter(x => x.r && x.p >= 1 && x.p <= posOf(x.r)).map(x => Object.assign(x, { tierCrop: cropAt(x.r, x.t), crop: x.crop || cropAt(x.r, x.t) }));
 function fltOf(r, t, p){
   const k = keyOf(r, t, p), tr = state.trays[k], out = [];
@@ -391,13 +403,19 @@ function logDiff(prevR, nextR, by){
   newHist.forEach(x => { const a = x.exitType === "harvested" ? "harvest" : "dispose"; const g = (hg[a + "|" + x.crop] = hg[a + "|" + x.crop] || { a, crop: x.crop, keys: [], plants: 0, partial: false }); if (!g.keys.includes(x.k)) g.keys.push(x.k); g.plants += x.plants || 0; if (/^partial/.test(x.note || "")) g.partial = true; });
   Object.values(hg).forEach(g => out.push(mk(g.a, { crop: g.crop, keys: g.keys, plants: g.plants, partial: g.partial })));
   const pk = Object.keys(prev.trays || {}), nk = Object.keys(next.trays || {});
-  const added = nk.filter(k => !prev.trays[k]), removed = pk.filter(k => !next.trays[k] && !exited.has(k));
+  let added = nk.filter(k => !prev.trays[k]), removed = pk.filter(k => !next.trays[k] && !exited.has(k));
+  const agvOut = !(prevR.agv && prevR.agv.tray) && !!(nextR.agv && nextR.agv.tray), agvIn = !!(prevR.agv && prevR.agv.tray) && !(nextR.agv && nextR.agv.tray);
+  let agvOutKey = null, agvInKey = null;
+  if (agvOut){ agvOutKey = nextR.agv.from; removed = removed.filter(k => k !== agvOutKey); }
+  if (agvIn){ agvInKey = added.find(k => next.trays[k].date === prevR.agv.tray.date) || null; added = added.filter(k => k !== agvInKey); }
   const changed = pk.filter(k => next.trays[k] && prev.trays[k] && JSON.stringify(prev.trays[k]) !== JSON.stringify(next.trays[k]) && !exited.has(k));
   // shifts: tray removed from one slot and the same tray appearing in another, or two trays swapped
   const moves = [], usedA = new Set(), usedR = new Set(), usedC = new Set();
   removed.forEach(r => { const sg = sigOf(prev.trays[r], r, prev.trays); const a = added.find(x => !usedA.has(x) && sigOf(next.trays[x], x, next.trays) === sg); if (a){ usedA.add(a); usedR.add(r); moves.push({ from: r, to: a, crop: cropOfKey(r, prev.trays), plants: plOf(prev.trays[r], cropOfKey(r, prev.trays)) }); } });
   changed.forEach(x => { if (usedC.has(x)) return; const y = changed.find(z => z !== x && !usedC.has(z) && sigOf(next.trays[x], x, next.trays) === sigOf(prev.trays[z], z, prev.trays) && sigOf(next.trays[z], z, next.trays) === sigOf(prev.trays[x], x, prev.trays) && sigOf(prev.trays[x], x, prev.trays) !== sigOf(prev.trays[z], z, prev.trays) || (z !== x && !usedC.has(z) && JSON.stringify(prev.trays[x].date) === JSON.stringify(next.trays[z].date) && false)); if (y){ usedC.add(x); usedC.add(y); moves.push({ from: x, to: y, crop: cropOfKey(x, prev.trays), plants: plOf(prev.trays[x], cropOfKey(x, prev.trays)), swap: cropOfKey(y, prev.trays), swapPlants: plOf(prev.trays[y], cropOfKey(y, prev.trays)) }); } });
   if (moves.length) out.push(mk("shift", { mv: moves }));
+  if (agvOut){ const c = cropOfKey(agvOutKey, prev.trays); out.push(mk("agv", { dir: "out", crop: c, plants: plOf(prev.trays[agvOutKey], c), keys: [agvOutKey] })); }
+  if (agvIn && agvInKey){ const c = cropOfKey(agvInKey, next.trays); out.push(mk("agv", { dir: "in", crop: c, plants: plOf(next.trays[agvInKey], c), keys: [agvInKey], from: prevR.agv.from })); }
   // new transplants (grouped by crop + planting date)
   const tg = {};
   added.filter(k => !usedA.has(k)).forEach(k => { const c = cropOfKey(k, next.trays), tr = next.trays[k], id = c + "|" + tr.date; const g = (tg[id] = tg[id] || { crop: c, date: tr.date, keys: [], plants: 0 }); g.keys.push(k); g.plants += plOf(tr, c); });
@@ -433,6 +451,7 @@ function logDiff(prevR, nextR, by){
     e.id = now + "-" + i + "-" + Math.random().toString(36).slice(2, 6);
     e.ub = {}; e.ua = {}; e.eb = {}; e.ea = {};
     s.forEach(k => { e.ub[k] = (prevR.trays || {})[k] || null; e.ua[k] = (nextR.trays || {})[k] || null; e.eb[k] = pe[k] || null; e.ea[k] = ne[k] || null; });
+    if (e.a === "agv"){ e.agvB = prevR.agv || null; e.agvA = nextR.agv || null; }
     if (e.a === "harvest" || e.a === "dispose") e.hn = newHist.filter(x => s.has(x.k) && x.crop === e.crop && (x.exitType === "harvested") === (e.a === "harvest"));
   });
   return out;
@@ -490,7 +509,7 @@ function legacyUndo(e){
 }
 function undoData(e){
   if (!e || e.a === "undo" || e.undone) return null;
-  if (e.ub) return { ub: e.ub, ua: e.ua, eb: e.eb || {}, ea: e.ea || {}, hn: e.hn || [] };
+  if (e.ub) return { ub: e.ub, ua: e.ua, eb: e.eb || {}, ea: e.ea || {}, hn: e.hn || [], hasAgv: ("agvA" in e), agvA: e.agvA, agvB: e.agvB };
   try { return legacyUndo(e); } catch (err){ return null; }
 }
 function canUndo(e){
@@ -504,15 +523,17 @@ async function undoEntry(id){
   if (!d){ alert("Can't undo this one: the trays have changed since, or there isn't enough saved to reverse it safely."); return; }
   const ks = Object.keys(d.ub);
   const bad = ks.filter(k => !sameJ(state.trays[k], d.ua[k]) || !sameJ((state.empties || {})[k], d.ea[k]));
+  if (d.hasAgv && !sameJ(state.agv || null, d.agvA)) bad.push("AGV");
   if (bad.length){ alert("Can't undo this one: " + (bad.length === 1 ? "tray " + lblK(bad[0]) : bad.length + " of its trays") + " changed after this action. Undo the later change first, or correct it by hand."); return; }
   const L = logLine(e);
   if (!confirm("Undo this action?\n\n" + L.head.replace(/<[^>]+>/g, "") + "\n\nIt stays in the history, and the undo is recorded too.")) return;
   const next = clone(state); next.empties = next.empties || {}; next.history = next.history || [];
   ks.forEach(k => { if (d.ub[k]) next.trays[k] = clone(d.ub[k]); else delete next.trays[k]; if (d.eb[k]) next.empties[k] = d.eb[k]; else delete next.empties[k]; });
+  if (d.hasAgv){ if (d.agvB) next.agv = clone(d.agvB); else delete next.agv; }
   (d.hn || []).forEach(h => { const sj = JSON.stringify(h); for (let i = next.history.length - 1; i >= 0; i--) if (JSON.stringify(next.history[i]) === sj){ next.history.splice(i, 1); break; } });
   const now = new Date().toISOString(), me = whoName(auth.currentUser);
   const ent = next.log.find(x => x.id === id); if (ent) ent.undone = { by: me, t: now };
-  const src = { a: e.a, crop: e.crop, plants: e.plants, keys: e.keys, mv: e.mv, ch: e.ch, partial: e.partial, ready: e.ready, date: e.date };
+  const src = { a: e.a, crop: e.crop, plants: e.plants, keys: e.keys, mv: e.mv, ch: e.ch, partial: e.partial, ready: e.ready, date: e.date, dir: e.dir, from: e.from };
   Object.keys(src).forEach(k => { if (src[k] === undefined) delete src[k]; });
   next.log.unshift({ t: now, by: me, a: "undo", of: id, src });
   next.log.forEach((x, i) => { if (i >= 40){ delete x.ub; delete x.ua; delete x.eb; delete x.ea; delete x.hn; } });
@@ -530,6 +551,7 @@ const ACT = {
   remove:    { word: "Cleared",     cls: "rm", icon: "−" },
   dirty:     { word: "Dirty",       cls: "dp", icon: "!" },
   clean:     { word: "Clean",       cls: "hv", icon: "✓" },
+  agv:       { word: "AGV",         cls: "sh", icon: "⇄" },
   undo:      { word: "Undo",        cls: "un", icon: "↶" }
 };
 const AV = { YS: "#35473a", Hasan: "#2f7f86", Meraj: "#8a5a2b" };
@@ -537,6 +559,7 @@ const avCol = (n) => AV[n] || "#6b5bb0";
 function lblK(k){ const q = parseKey(k); return q ? label(q.r, q.t, q.p) : k; }
 function logLine(e){
   if (e.a === "undo" && e.src){ const L = logLine(e.src); return { head: "Undid: " + L.head, sub: L.sub }; }
+  if (e.a === "agv"){ const c = e.crop ? '<b>' + esc(e.crop) + '</b>' : "tray"; return e.dir === "out" ? { head: "Moved " + c + " to the AGV trolley", sub: esc(keysSummary(e.keys)) + " · " + (e.plants || 0) + " plants" } : { head: "Placed the AGV tray (" + c + ") into the rack", sub: esc(keysSummary(e.keys)) + (e.from ? " · taken earlier from " + esc(lblK(e.from)) : "") + " · " + (e.plants || 0) + " plants" }; }
   const n = (e.keys || []).length, tr = n === 1 ? "1 tray" : n + " trays";
   const crop = e.crop ? '<b>' + esc(e.crop) + '</b>' : "";
   if (e.a === "harvest") return { head: "Harvested " + (e.plants != null ? '<b>' + e.plants + '</b> ' : "") + 'plants' + (e.crop ? " of " + crop : ""), sub: esc(keysSummary(e.keys)) + (e.partial ? " · partial, balance stays in tray" : " · " + tr) };
@@ -645,6 +668,41 @@ function cellHtml(r, t, p){
   const pl = tr && plOf(tr, cropHere) !== ppt(cropHere) ? plOf(tr, cropHere) : "";
   const chips = ((off || smp) ? '<s class="cr">' + esc(SHORT[cropHere] || cropHere) + '</s>' : "") + (aged ? '<var class="ag">' + ageDays + 'd</var>' : "") + (mid ? '<var class="md">' + ageDays + 'd</var>' : "") + (ageDays != null && ageDays >= 0 && ageDays < MID_FROM ? '<var class="dn">' + ageDays + 'd</var>' : "") + (fresh ? '<var class="nw">NEW</var>' : "");
   return '<button type="button" class="' + cls + '" data-action="cell" data-k="' + k + '" title="' + esc(title) + '"><span class="tp"><span class="lft">' + (tr && tr.pest ? '<strong class="pp">P</strong>' : "") + (tr && tr.cv ? '<strong class="cvm">V</strong>' : "") + '</span>' + (pl !== "" ? '<em>' + pl + '</em>' : "") + '</span><b>' + p + '</b><i>' + (tr ? esc(fmtShort(tr.date)) : emp ? emp + (eo.d ? "<br>" + esc(fmtShort(eo.d)) : "") : "&nbsp;") + '</i><span class="ft">' + chips + '</span></button>';
+}
+
+function agvHtml(){
+  const a = state.agv && state.agv.tray, fr = state.agv && state.agv.from, q = fr ? parseKey(fr) : null;
+  let cell;
+  if (a){
+    const crop = a.crop || (q ? cropAt(q.r, q.t) : ""), age = a.date ? daysBetween(a.date, today()) : null;
+    const chip = age == null ? "" : age >= AGE_ALERT ? '<var class="ag">' + age + 'd</var>' : age >= MID_FROM ? '<var class="md">' + age + 'd</var>' : '<var class="dn">' + age + 'd</var>';
+    const tip = "On the AGV trolley · " + crop + " · planted " + fmtFull(a.date) + (age != null ? " (day " + age + ")" : "") + " · " + plOf(a, crop) + " plants" + (q ? " · taken from " + label(q.r, q.t, q.p) : "") + (a.cv ? " · cultivar: " + a.cv : "");
+    cell = '<button type="button" class="l3m-cell ready agvc" data-action="agv" data-k="AGV" title="' + esc(tip) + '"><span class="tp"><span class="lft">' + (a.pest ? '<strong class="pp">P</strong>' : "") + (a.cv ? '<strong class="cvm">V</strong>' : "") + '</span><em>' + plOf(a, crop) + '</em></span><b>AGV</b><i>' + esc(fmtShort(a.date)) + '</i><span class="ft"><s class="cr">' + esc(SHORT[crop] || crop) + '</s>' + chip + '</span></button>';
+  } else {
+    cell = '<div class="l3m-cell agve" data-k="AGV"><span class="tp"></span><b>–</b><i>empty</i></div>';
+  }
+  const hint = a ? 'Holding <b>' + esc((a.crop || (q ? cropAt(q.r, q.t) : ""))) + '</b>' + (q ? ' from ' + esc(label(q.r, q.t, q.p)) : '') + '. Tap it to place it back, or press and hold and drag it to an empty slot.' : 'Empty. In a tray window press "Move to AGV trolley", or press and hold a tray and drag it here. The slot it leaves is free for shifting trays around.';
+  return '<div class="agv-rail">Robot rail (north)</div><div class="agv-box"><div class="agv-tt"><b>AGV TROLLEY</b><span>MAIN ENTRANCE</span><p>' + hint + '</p></div><div class="agv-slot">' + cell + '</div></div><div class="agv-rail">Robot rail (south)</div>';
+}
+function moveToAgv(k){
+  if (!isAdmin) return;
+  if (state.agv && state.agv.tray){ alert("The AGV trolley already holds a tray. Place it back in the rack first."); return; }
+  if (!state.trays[k]) return;
+  mutate(s => { s.agv = { tray: s.trays[k], from: k, t: new Date().toISOString(), by: whoName(auth.currentUser) }; delete s.trays[k]; }).then(ok => { if (ok) closeModal(); });
+}
+function placeAgv(k){
+  if (!isAdmin || !(state.agv && state.agv.tray)) return;
+  if (state.trays[k]){ alert("Pick an empty slot."); return; }
+  const toTier = tierCropOfKey(k);
+  mutate(s => { const a = s.agv.tray, q = parseKey(s.agv.from), crop = a.crop || cropAt(q.r, q.t); if (crop !== toTier) a.crop = crop; else delete a.crop; s.trays[k] = a; delete s.agv; }).then(ok => { placing = false; render(); });
+}
+function openAgv(){
+  const a = state.agv && state.agv.tray; if (!a) return;
+  const q = parseKey(state.agv.from), crop = a.crop || cropAt(q.r, q.t), age = daysBetween(a.date, today());
+  const tm = state.agv.t ? logTime(state.agv.t) : null;
+  openModal('<h3>AGV trolley · ' + esc(crop) + '</h3><div class="sub">1 tray · ' + plOf(a, crop) + ' plants · planted ' + fmtFull(a.date) + (age != null ? " (day " + age + ")" : "") + (a.cv ? ' · <b style="color:#1e6fb8;">cultivar: ' + esc(a.cv) + '</b>' : '') + '<br>Taken from <b>' + esc(label(q.r, q.t, q.p)) + '</b>' + (tm ? ' by ' + esc(state.agv.by || "?") + ' · ' + esc(tm.day) + ' ' + tm.clock : '') + '. It still counts in your totals.</div>' +
+    '<div class="sub" style="margin-top:8px;">Place it back: tap the button below, then tap an empty slot. You can also press and hold the tray on the trolley and drag it to an empty slot.</div>' +
+    '<div class="modal-actions"><div></div><div style="display:flex;gap:6px;"><button class="btn" data-m="cancel">Close</button><button class="btn primary" data-m="agvPlace">Place back in rack</button></div></div>');
 }
 
 function rackHtml(rk){
@@ -876,7 +934,7 @@ const HP_MIN = 5, HP_FALLBACK = 45;
 function addDaysKey(key, n){ const d = toDate(key); d.setDate(d.getDate() + n); return toKey(d); }
 function plannerHtml(){
   const td = today(), pl = state.planner || {}, admin = isAdmin;
-  const live = occ().filter(x => !x.cv);
+  const live = occAll().filter(x => !x.cv);
   const hv = {};
   (state.history || []).forEach(x => { if (x.exitType !== "harvested" || x.cv) return; const dd = daysBetween(x.date, x.exitDate); if (dd == null || dd < HP_MIN) return; (hv[x.crop] = hv[x.crop] || []).push(dd); });
   const num = (n) => n ? n.toLocaleString("en-US") : "-";
@@ -935,16 +993,17 @@ function render(){
   h += cblk("fp", "02", "Nutrient tank position", () => floorPlan());
   h += blk("03", "Tray map", actions + fltPanel() +
     '<div class="l3m-leg"><span><u></u>Empty</span><span><u style="background:var(--sage,#d3dccf)"></u>Planted</span><span><u style="border-style:dashed;border-color:#5b8db8"></u>Salted water</span><span><u style="background:#f7d9a6;border-color:#d4871c"></u>Wrong tier (shift back later)</span><span><u style="background:#ddd5f3;border-color:#6b5bb0"></u>Sample / test crop</span><span><u style="background:linear-gradient(#d3dccf 55%,#e6cf5c 55%)"></u>25–39 days since transplant (yellow day chip)</span><span><u style="background:#2e7d32"></u>NEW — planted in the last 2 days</span><span><u style="background:#fff;border-left:5px solid #c62828"></u>Planted before 1 Oct — to remove</span><span><u style="background:#fff;border-top:5px solid #1a237e"></u>40+ days since transplant — harvest first (days shown)</span><span><u style="background:#fff;border-bottom:5px solid #2f7f86"></u>Buffer tank (S1, no nutrients)</span><span><u style="background:#dcc7ab;border-color:#8a5a2b"></u>Empty · dirty</span><span><u style="background:#e1f0fa"></u>Empty · clean</span><span>Number = tray position · small text = date planted</span></div>' +
-    '<div class="' + (isAdmin ? "l3m-adm" : "") + '">' + rackHtml(RACKS[0]) + rackHtml(RACKS[1]) + '</div>' + selBar());
+    '<div class="' + (isAdmin ? "l3m-adm" : "") + '">' + rackHtml(RACKS[0]) + agvHtml() + rackHtml(RACKS[1]) + '</div>' + selBar());
   h += cblk("alog", "04", "Action history", () => actionHistory(), plural((state.log || []).length, "action"));
   h += cblk("dates", "05", "Dates by crop", () => datesTable(list), plural(list.length, "tray"));
   h += cblk("cons", "06", "Consolidation — before 1 Oct vs from 1 Oct", () => consolidation(list));
-  h += cblk("var", "07", "By variety", () => varietyTable(list));
+  h += cblk("var", "07", "By variety", () => varietyTable(occAll()));
   { const hs = harvestStats(), n = Object.values(hs).reduce((s, a) => s + a.length, 0);
     h += cblk("hdays", "08", "Harvest days by crop", () => harvestDays(), n ? plural(n, "harvest") : ""); }
   h += cblk("hist", "09", "History", () => historySection());
   h += cblk("hplan", "10", "Harvest planner", () => plannerHtml());
   h += '</div>';
+  if (placing) h += '<div class="agv-toast">Tap an empty slot to place the AGV tray there <button class="btn" data-action="agvCancel">Cancel</button></div>';
   root.innerHTML = h;
   if (rec) renderRec();
 }
@@ -989,6 +1048,7 @@ function openTray(k){
     '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + esc(tr.date || "") + '"></div><div class="field"><label>New or old crop</label>' + typeSel(tr.type === "old" ? "old" : "new") + '</div></div>' + cropSel(tierCrop, crop, tr.pest, tr.cv) + plantsField(crop, tr.plants && plOf(tr, crop) !== ppt(crop) ? plOf(tr, crop) : "") + status +
     '<div class="field"><label>Plants to harvest or dispose (blank = whole tray, ' + plOf(tr, crop) + ')</label><input type="number" inputmode="numeric" id="l3mOut" min="1" step="1" placeholder="whole tray"></div>' +
     '<div class="nl-btnrow"><button class="btn primary" data-m="trayExit" data-kind="harvested" data-k="' + k + '">Harvested</button><button class="btn danger" data-m="trayExit" data-kind="disposed" data-k="' + k + '">Dispose</button></div>' +
+    '<div class="nl-btnrow"><button class="btn" data-m="toAgv" data-k="' + k + '">Move to AGV trolley</button></div>' +
     '<div class="modal-actions"><div style="display:flex;gap:6px;"><button class="btn danger" data-m="trayRemove" data-k="' + k + '">Entered by mistake — empty it</button></div><div style="display:flex;gap:6px;"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveTray" data-k="' + k + '">Save</button></div></div>');
 }
 
@@ -1282,6 +1342,8 @@ function onClick(e){
     const a = m.dataset.m;
     if (a === "cancel") return closeModal();
     if (a === "saveTray") return saveTray(m.dataset.k);
+    if (a === "toAgv") return moveToAgv(m.dataset.k);
+    if (a === "agvPlace"){ closeModal(); placing = true; render(); return; }
     if (a === "trayExit"){
       const k = m.dataset.k, tr = state.trays[k], crop = cropOfKey(k), out = parsePl(val("l3mOut")), have = plOf(tr, crop);
       if (tr && out && out < have) return partialExit(k, m.dataset.kind, out);
@@ -1301,7 +1363,9 @@ function onClick(e){
   const t = e.target.closest("[data-action]");
   if (!t) return;
   const a = t.dataset.action;
-  if (a === "cell"){ if (!isAdmin || Date.now() - suppressClick < 400) return; const k = t.dataset.k; if (t.classList.contains("dim")) return; if (multi){ sel.has(k) ? sel.delete(k) : sel.add(k); render(); } else openTray(k); }
+  if (a === "agv"){ if (!isAdmin || Date.now() - suppressClick < 400) return; return openAgv(); }
+  if (a === "agvCancel"){ placing = false; render(); return; }
+  if (a === "cell"){ if (!isAdmin || Date.now() - suppressClick < 400) return; const k = t.dataset.k; if (placing){ if (state.trays[k]) alert("Pick an empty slot."); else placeAgv(k); return; } if (t.classList.contains("dim")) return; if (multi){ sel.has(k) ? sel.delete(k) : sel.add(k); render(); } else openTray(k); }
   else if (a === "multi"){ multi = !multi; if (!multi) sel.clear(); render(); }
   else if (a === "tier"){
     if (!isAdmin) return;
@@ -1356,13 +1420,13 @@ function dndClear(){
 function dndStart(e){
   if (!isAdmin || multi || (e.pointerType === "mouse" && e.button !== 0)) return;
   const cell = e.target.closest('.l3m-cell[data-k]'); if (!cell || cell.classList.contains('dim')) return;
-  const k = cell.dataset.k; if (!state.trays[k]) return;
+  const k = cell.dataset.k; if (k === "AGV" ? !(state.agv && state.agv.tray) : !state.trays[k]) return;
   dnd = { k, src: cell, x: e.clientX, y: e.clientY, active: false, over: null, ghost: null, timer: null };
   dnd.timer = setTimeout(() => {
     if (!dnd) return;
     dnd.active = true; cell.classList.add("lp");
     const g = document.createElement("div"); g.className = "l3m-ghost";
-    const q = parseKey(k); g.textContent = "Move " + label(q.r, q.t, q.p) + " · " + cropOfKey(k);
+    const q = parseKey(k); g.textContent = k === "AGV" ? "Place AGV tray" : "Move " + label(q.r, q.t, q.p) + " · " + cropOfKey(k);
     g.style.left = dnd.x + "px"; g.style.top = dnd.y + "px"; document.body.appendChild(g); dnd.ghost = g;
     if (navigator.vibrate) navigator.vibrate(30);
   }, HOLD_MS);
@@ -1400,6 +1464,8 @@ function dndEnd(e){
   suppressClick = Date.now();
   if (!over) return;
   const to = over.dataset.k;
+  if (from === "AGV"){ if (to === "AGV" || state.trays[to]){ alert("Drop the AGV tray on an empty slot."); return; } return placeAgv(to); }
+  if (to === "AGV"){ return moveToAgv(from); }
   if (state.trays[to]){
     const q = parseKey(to), f = parseKey(from);
     if (!confirm("Swap " + label(f.r, f.t, f.p) + " with " + label(q.r, q.t, q.p) + "?")) return;
