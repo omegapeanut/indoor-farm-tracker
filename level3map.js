@@ -161,6 +161,11 @@ const STYLE = `
 .hp-t td.rd{background:#c6efce;color:#1f5d2a;font-weight:700}
 .hp-t td.ng{color:#c00000;font-weight:700}
 .hp-n{opacity:.6;font-size:10.5px}
+.hp-t tr.nt td{background:#fbf9f4;padding:2px 4px 4px;text-align:left;border-top:0}
+.hp-t tr.m td{border-bottom:0}
+.hp-nt{display:flex;align-items:center;gap:6px}.hp-nt span{font-size:10px;font-weight:700;text-transform:uppercase;color:#7a7a6e;letter-spacing:.03em}
+.hp-nt .hp-in.t{flex:1;min-width:0;width:auto}
+.hp-nt .hp-ro{min-width:0;flex:1}
 .hp-in{font:inherit;font-size:12px;width:100%;box-sizing:border-box;border:1px solid rgba(0,0,0,.2);border-radius:5px;padding:3px 5px;background:#fff8dc;color:#1a3fb5}
 .hp-in.n{width:42px;text-align:center;padding:3px 2px}
 .hp-ro{display:block;min-width:120px;text-align:left;white-space:pre-wrap}
@@ -956,13 +961,14 @@ function plannerHtml(){
     const gap = qty - (ord || 0);
     const inN = (f, v, ph) => admin ? '<input class="hp-in n" type="number" inputmode="numeric" min="0" data-pl="' + esc(farm) + '|' + f + '" value="' + (v == null ? "" : esc(v)) + '"' + (ph ? ' placeholder="' + ph + '"' : "") + '>' : '<span>' + (v == null || v === "" ? "-" : esc(v)) + '</span>';
     const inT = (f) => admin ? '<input class="hp-in t" type="text" maxlength="200" title="' + esc(p[f] || "") + '" data-pl="' + esc(farm) + '|' + f + '" value="' + esc(p[f] || "") + '">' : '<span class="hp-ro">' + esc(p[f] || "") + '</span>';
-    body += '<tr><td class="cr">' + esc(HPS[farm] || label) + '</td><td>' + inN("order", ord, "") + '</td><td' + (isReady ? ' class="rd"' : "") + '>' + (first ? esc(fmtShort(first)) : (qty ? "-" : "No stock")) + '</td><td><b>' + num(qty) + '</b></td>' +
+    body += '<tr class="m"><td class="cr" rowspan="2">' + esc(HPS[farm] || label) + '</td><td>' + inN("order", ord, "") + '</td><td' + (isReady ? ' class="rd"' : "") + '>' + (first ? esc(fmtShort(first)) : (qty ? "-" : "No stock")) + '</td><td><b>' + num(qty) + '</b></td>' +
       bands.map(b => '<td>' + num(b) + '</td>').join("") +
-      '<td' + (rdy ? ' class="rd"' : "") + '>' + num(rdy) + '</td><td>' + num(qty - rdy) + '</td><td' + (gap < 0 ? ' class="ng"' : "") + '>' + (gap ? gap.toLocaleString("en-US") : "-") + '</td><td>' + (avg == null ? "-" : (Math.round(avg * 10) / 10).toFixed(1) + ' <small class="hp-n">(' + h.length + ')</small>') + '</td><td>' + inN("ready", ovr, String(auto)) + '</td><td class="tx">' + inT("supply") + '</td><td class="tx">' + inT("chef") + '</td></tr>';
+      '<td' + (rdy ? ' class="rd"' : "") + '>' + num(rdy) + '</td><td>' + num(qty - rdy) + '</td><td' + (gap < 0 ? ' class="ng"' : "") + '>' + (gap ? gap.toLocaleString("en-US") : "-") + '</td><td>' + (avg == null ? "-" : (Math.round(avg * 10) / 10).toFixed(1) + ' <small class="hp-n">(' + h.length + ')</small>') + '</td><td>' + inN("ready", ovr, String(auto)) + '</td></tr>' +
+      '<tr class="nt"><td colspan="17"><div class="hp-nt"><span>Supply</span>' + inT("supply") + '<span>Chef</span>' + inT("chef") + '</div></td></tr>';
   });
-  const head = '<tr><th class="l">Crop</th><th>Order<br>(PP)</th><th>1st<br>harvest</th><th>Qty<br>(PP)</th>' + HP_BANDS.map((b, i) => '<th class="b">WK' + (i + 1) + '<br>' + b[2] + '</th>').join("") + '<th>Ready<br>now</th><th>Still<br>growing</th><th>vs<br>order</th><th>Avg days<br>(harvests)</th><th>Ready<br>at (d)</th><th class="l">Supply options</th><th class="l">Chef comments</th></tr>';
-  const tot = '<tr class="tot"><td class="cr">Total</td><td>' + num(tOrd) + '</td><td></td><td>' + num(tQty) + '</td>' + tB.map(b => '<td>' + num(b) + '</td>').join("") + '<td>' + num(tRdy) + '</td><td>' + num(tGrow) + '</td><td>' + (tQty - tOrd).toLocaleString("en-US") + '</td><td><small class="hp-n">(' + tHv + ')</small></td><td></td><td></td><td></td></tr>';
-  return '<p class="hint" style="font-size:12px;">As of ' + esc(fmtFull(td)) + '. Approved cultivar only. Age bands = days since transplant. Ready now = trays at or past Ready at. Ready at = average days to harvest' + (admin ? ' (type a number to override, blank = automatic, 45 if no history)' : '') + '. 1st harvest = oldest tray + Ready at (green = ready now). Harvests under ' + HP_MIN + ' days are ignored.' + (admin ? '' : ' Log in as admin to edit order, supply and chef comments.') + '</p>' +
+  const head = '<tr><th class="l">Crop</th><th>Order<br>(PP)</th><th>1st<br>harvest</th><th>Qty<br>(PP)</th>' + HP_BANDS.map((b, i) => '<th class="b">WK' + (i + 1) + '<br>' + b[2] + '</th>').join("") + '<th>Ready<br>now</th><th>Still<br>growing</th><th>vs<br>order</th><th>Avg days<br>(harvests)</th><th>Ready<br>at (d)</th></tr>';
+  const tot = '<tr class="tot"><td class="cr">Total</td><td>' + num(tOrd) + '</td><td></td><td>' + num(tQty) + '</td>' + tB.map(b => '<td>' + num(b) + '</td>').join("") + '<td>' + num(tRdy) + '</td><td>' + num(tGrow) + '</td><td>' + (tQty - tOrd).toLocaleString("en-US") + '</td><td><small class="hp-n">(' + tHv + ')</small></td><td></td></tr>';
+  return '<p class="hint" style="font-size:12px;">As of ' + esc(fmtFull(td)) + '. Supply options and chef comments are the line under each crop. Approved cultivar only. Age bands = days since transplant. Ready now = trays at or past Ready at. Ready at = average days to harvest' + (admin ? ' (type a number to override, blank = automatic, 45 if no history)' : '') + '. 1st harvest = oldest tray + Ready at (green = ready now). Harvests under ' + HP_MIN + ' days are ignored.' + (admin ? '' : ' Log in as admin to edit order, supply and chef comments.') + '</p>' +
     '<div class="hp-wrap"><table class="hp-t"><thead>' + head + '</thead><tbody>' + body + tot + '</tbody></table></div>';
 }
 async function savePlanner(crop, field, value){
