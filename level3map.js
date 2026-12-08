@@ -150,18 +150,19 @@ const STYLE = `
 .agv-toast .btn{padding:4px 10px}
 .l3m-cell.placeable:not(.dim){cursor:copy}
 .hp-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.hp-t{border-collapse:collapse;font-size:13px;min-width:1180px;width:100%}
-.hp-t th{background:#35473a;color:#fff;font-size:11px;font-weight:700;padding:6px 5px;text-align:center;border:1px solid rgba(255,255,255,.25);line-height:1.2}
+.hp-t{border-collapse:collapse;font-size:12px;width:100%}
+.hp-t th{background:#35473a;color:#fff;font-size:10px;font-weight:700;padding:4px 3px;text-align:center;border:1px solid rgba(255,255,255,.25);line-height:1.15}
+.hp-t th.l{text-align:left;padding-left:6px}
 .hp-t th.b{background:#4f6b57}
-.hp-t td{border:1px solid rgba(0,0,0,.18);padding:4px 5px;text-align:center;vertical-align:middle}
-.hp-t td.cr{text-align:left;font-weight:800;white-space:nowrap;position:sticky;left:0;background:#f7f3ee}
+.hp-t td{border:1px solid rgba(0,0,0,.18);padding:3px 3px;text-align:center;vertical-align:middle;white-space:nowrap}
+.hp-t td.cr{text-align:left;font-weight:800;position:sticky;left:0;background:#f7f3ee;padding-left:6px}
+.hp-t td.tx{text-align:left;white-space:normal;min-width:120px}
 .hp-t tr.tot td{background:#d3dccf;font-weight:800}
 .hp-t td.rd{background:#c6efce;color:#1f5d2a;font-weight:700}
 .hp-t td.ng{color:#c00000;font-weight:700}
-.hp-t .wk th{background:transparent;color:#6b6b6b;border:0;font-weight:500;padding:2px}
-.hp-in{font:inherit;font-size:13px;width:100%;box-sizing:border-box;border:1px solid rgba(0,0,0,.2);border-radius:6px;padding:4px 6px;background:#fff8dc;color:#1a3fb5}
-.hp-in.n{width:62px;text-align:center}
-.hp-in.t{min-width:170px}
+.hp-n{opacity:.6;font-size:10.5px}
+.hp-in{font:inherit;font-size:12px;width:100%;box-sizing:border-box;border:1px solid rgba(0,0,0,.2);border-radius:5px;padding:3px 5px;background:#fff8dc;color:#1a3fb5}
+.hp-in.n{width:42px;text-align:center;padding:3px 2px}
 .hp-ro{display:block;min-width:120px;text-align:left;white-space:pre-wrap}
 .l3m-cell .tp em{margin-left:auto;font-size:9.5px;font-style:normal;font-weight:800;color:#9a4a3a;line-height:1}
 .l3m-cell .ft{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:2px;margin-top:auto;padding-top:2px;min-height:15px}
@@ -939,6 +940,7 @@ function plannerHtml(){
   (state.history || []).forEach(x => { if (x.exitType !== "harvested" || x.cv) return; const dd = daysBetween(x.date, x.exitDate); if (dd == null || dd < HP_MIN) return; (hv[x.crop] = hv[x.crop] || []).push(dd); });
   const num = (n) => n ? n.toLocaleString("en-US") : "-";
   let tOrd = 0, tQty = 0, tRdy = 0, tGrow = 0, tHv = 0; const tB = HP_BANDS.map(() => 0);
+  const HPS = { "Mini Red Romaine Lettuce": "Mini Red Romaine", "Crystal Green Lettuce": "Crystal Green" };
   let body = "";
   HP_CROPS.forEach(([farm, label, defOrd]) => {
     const p = pl[farm] || {}, ord = p.order != null && p.order !== "" ? Number(p.order) : defOrd;
@@ -953,15 +955,14 @@ function plannerHtml(){
     tOrd += ord || 0; tQty += qty; tRdy += rdy; tGrow += qty - rdy; tHv += h.length; bands.forEach((b, i) => { tB[i] += b; });
     const gap = qty - (ord || 0);
     const inN = (f, v, ph) => admin ? '<input class="hp-in n" type="number" inputmode="numeric" min="0" data-pl="' + esc(farm) + '|' + f + '" value="' + (v == null ? "" : esc(v)) + '"' + (ph ? ' placeholder="' + ph + '"' : "") + '>' : '<span>' + (v == null || v === "" ? "-" : esc(v)) + '</span>';
-    const inT = (f) => admin ? '<input class="hp-in t" type="text" maxlength="200" data-pl="' + esc(farm) + '|' + f + '" value="' + esc(p[f] || "") + '">' : '<span class="hp-ro">' + esc(p[f] || "") + '</span>';
-    body += '<tr><td class="cr">' + esc(label) + '</td><td>' + inN("order", ord, "") + '</td><td' + (isReady ? ' class="rd"' : "") + '>' + (first ? esc(fmtShort(first)) : (qty ? "-" : "No stock")) + '</td><td><b>' + num(qty) + '</b></td>' +
+    const inT = (f) => admin ? '<input class="hp-in t" type="text" maxlength="200" title="' + esc(p[f] || "") + '" data-pl="' + esc(farm) + '|' + f + '" value="' + esc(p[f] || "") + '">' : '<span class="hp-ro">' + esc(p[f] || "") + '</span>';
+    body += '<tr><td class="cr">' + esc(HPS[farm] || label) + '</td><td>' + inN("order", ord, "") + '</td><td' + (isReady ? ' class="rd"' : "") + '>' + (first ? esc(fmtShort(first)) : (qty ? "-" : "No stock")) + '</td><td><b>' + num(qty) + '</b></td>' +
       bands.map(b => '<td>' + num(b) + '</td>').join("") +
-      '<td' + (rdy ? ' class="rd"' : "") + '>' + num(rdy) + '</td><td>' + num(qty - rdy) + '</td><td' + (gap < 0 ? ' class="ng"' : "") + '>' + (gap ? gap.toLocaleString("en-US") : "-") + '</td><td>' + (avg == null ? "" : (Math.round(avg * 10) / 10).toFixed(1)) + '</td><td>' + h.length + '</td><td>' + inN("ready", ovr, String(auto)) + '</td><td>' + inT("supply") + '</td><td>' + inT("chef") + '</td></tr>';
+      '<td' + (rdy ? ' class="rd"' : "") + '>' + num(rdy) + '</td><td>' + num(qty - rdy) + '</td><td' + (gap < 0 ? ' class="ng"' : "") + '>' + (gap ? gap.toLocaleString("en-US") : "-") + '</td><td>' + (avg == null ? "-" : (Math.round(avg * 10) / 10).toFixed(1) + ' <small class="hp-n">(' + h.length + ')</small>') + '</td><td>' + inN("ready", ovr, String(auto)) + '</td><td class="tx">' + inT("supply") + '</td><td class="tx">' + inT("chef") + '</td></tr>';
   });
-  const head = '<tr class="wk"><th></th><th></th><th></th><th></th>' + HP_BANDS.map((b, i) => '<th>WK' + (i + 1) + '</th>').join("") + '<th colspan="9"></th></tr>' +
-    '<tr><th>Crop</th><th>Winter Order (PP)</th><th>1st Harvest Date</th><th>Quantity (PP in farm)</th>' + HP_BANDS.map(b => '<th class="b">' + b[2] + '</th>').join("") + '<th>Ready now (PP)</th><th>Still growing (PP)</th><th>Farm vs order (PP)</th><th>Avg days to harvest</th><th>Harvests logged</th><th>Ready at (days)</th><th>Supply options</th><th>Chef comments</th></tr>';
-  const tot = '<tr class="tot"><td class="cr">Total</td><td>' + num(tOrd) + '</td><td></td><td>' + num(tQty) + '</td>' + tB.map(b => '<td>' + num(b) + '</td>').join("") + '<td>' + num(tRdy) + '</td><td>' + num(tGrow) + '</td><td>' + (tQty - tOrd).toLocaleString("en-US") + '</td><td></td><td>' + tHv + '</td><td></td><td></td><td></td></tr>';
-  return '<p class="hint">As of ' + esc(fmtFull(td)) + '. Plants in the farm today by age since transplant, approved cultivar only (trays flagged as a different cultivar are left out). Ready now = trays at or past the Ready-at days. Ready at = the crop\'s average days to harvest from your harvest history' + (admin ? ' (type a number in the box to override it; blank = automatic, 45 if there is no history)' : '') + '. 1st Harvest Date = oldest tray + Ready-at days (green = ready now). Harvests under ' + HP_MIN + ' days are ignored in the average.' + (admin ? '' : ' Log in as admin to edit the order, supply options and chef comments.') + '</p>' +
+  const head = '<tr><th class="l">Crop</th><th>Order<br>(PP)</th><th>1st<br>harvest</th><th>Qty<br>(PP)</th>' + HP_BANDS.map((b, i) => '<th class="b">WK' + (i + 1) + '<br>' + b[2] + '</th>').join("") + '<th>Ready<br>now</th><th>Still<br>growing</th><th>vs<br>order</th><th>Avg days<br>(harvests)</th><th>Ready<br>at (d)</th><th class="l">Supply options</th><th class="l">Chef comments</th></tr>';
+  const tot = '<tr class="tot"><td class="cr">Total</td><td>' + num(tOrd) + '</td><td></td><td>' + num(tQty) + '</td>' + tB.map(b => '<td>' + num(b) + '</td>').join("") + '<td>' + num(tRdy) + '</td><td>' + num(tGrow) + '</td><td>' + (tQty - tOrd).toLocaleString("en-US") + '</td><td><small class="hp-n">(' + tHv + ')</small></td><td></td><td></td><td></td></tr>';
+  return '<p class="hint" style="font-size:12px;">As of ' + esc(fmtFull(td)) + '. Approved cultivar only. Age bands = days since transplant. Ready now = trays at or past Ready at. Ready at = average days to harvest' + (admin ? ' (type a number to override, blank = automatic, 45 if no history)' : '') + '. 1st harvest = oldest tray + Ready at (green = ready now). Harvests under ' + HP_MIN + ' days are ignored.' + (admin ? '' : ' Log in as admin to edit order, supply and chef comments.') + '</p>' +
     '<div class="hp-wrap"><table class="hp-t"><thead>' + head + '</thead><tbody>' + body + tot + '</tbody></table></div>';
 }
 async function savePlanner(crop, field, value){
