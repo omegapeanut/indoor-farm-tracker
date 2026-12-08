@@ -697,7 +697,7 @@ function varietyTable(list){
   const dash = (n) => n ? n : "-";
   const SHORTV = { "Mini Red Romaine Lettuce": "Mini Red Romaine", "Garland Chrysanthemum": "Garland Chrysanthemum" };
   const pair = (t, p) => t ? '<b>' + t + '</b><span class="vt-s"> · ' + p + '</span>' : "-";
-  let h = '<div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Trays<br>with crops</th><th>Old crops<br>to remove<br>(Tray)</th><th>Disposed<br>(wilted)</th><th>New MF<br>crops<br>(Tray)</th><th>New transp.<br>(trays)</th><th>New transp.<br>(plants)</th><th>Approved<br>trays · plants</th><th>Other cultivar<br>trays · plants</th><th>Total plants<br>(approved only)</th></tr></thead><tbody>';
+  let h = '<div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Trays<br>with crops</th><th>Old crops<br>to remove<br>(Trays)</th><th>Disposed<br>(wilted)</th><th>New MF<br>crops<br>(Trays)</th><th>New transp.<br>(trays)</th><th>New transp.<br>(plants)</th><th>Approved<br>trays · plants</th><th>Other cultivar<br>trays · plants</th><th>Total plants<br>(approved only)</th></tr></thead><tbody>';
   let tT = 0, tF = 0, tB = 0, tA = 0, tM = 0, tDp = 0, tDt = 0, tNt = 0, tNp = 0, tAt = 0, tAp = 0, tOt = 0, tOp = 0;
   names.forEach(v => {
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
