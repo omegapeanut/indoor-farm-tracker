@@ -689,6 +689,11 @@ function varietyTable(list){
   list.forEach(x => { if (!(x.crop in crops)) crops[x.crop] = 0; });
   const names = Object.keys(crops).sort((a, b) => a.localeCompare(b));
   const td = today();
+  // day window runs from 9pm to 9pm: "new" = logged since the last 9pm
+  const nowD = new Date(), winStart = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 21, 0, 0);
+  if (winStart > nowD) winStart.setDate(winStart.getDate() - 1);
+  const winLog = (state.log || []).filter(e => !e.undone && e.a !== "undo" && new Date(e.t) >= winStart);
+  const winLbl = (winStart.getDate() + " " + MONTHS[winStart.getMonth()] + " 9pm");
   const dash = (n) => n ? n : "-";
   const SHORTV = { "Mini Red Romaine Lettuce": "Mini Red Romaine", "Garland Chrysanthemum": "Garland Chrysanthemum" };
   const pair = (t, p) => t ? '<b>' + t + '</b><span class="vt-s"> · ' + p + '</span>' : "-";
@@ -697,8 +702,9 @@ function varietyTable(list){
   names.forEach(v => {
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
     const fb = l.filter(x => x.date && x.date < CUT).length, fa = l.filter(x => x.date && x.date >= CUT).length;
-    const nw = l.filter(x => x.date === td), nwp = sumPl(nw);
-    const ds = (state.history || []).filter(x => x.crop === v && x.exitType === "disposed" && x.exitDate === td), dsp = ds.reduce((a, x) => a + (x.plants || 0), 0), dst = new Set(ds.map(x => x.k)).size;
+    const nkeys = new Set(); winLog.filter(e => e.a === "transplant" && e.crop === v).forEach(e => (e.keys || []).forEach(k => { if (state.trays[k] && cropOfKey(k) === v) nkeys.add(k); }));
+    const nw = l.filter(x => nkeys.has(x.k)), nwp = sumPl(nw);
+    const dl = winLog.filter(e => e.a === "dispose" && e.crop === v), dsp = dl.reduce((a, e) => a + (e.plants || 0), 0), dst = new Set(dl.flatMap(e => e.keys || [])).size;
     const ot = l.filter(x => x.cv), ap = l.filter(x => !x.cv), otp = sumPl(ot), app = sumPl(ap);
     tT += maxT; tF += l.length; tB += fb; tA += fa; tM += mp; tDp += dsp; tDt += dst; tNt += nw.length; tNp += nwp; tAt += ap.length; tAp += app; tOt += ot.length; tOp += otp;
     const by = {}; ot.forEach(x => { const c = by[x.cv] = by[x.cv] || { t: 0, p: 0 }; c.t++; c.p += trayPlants(x); });
@@ -707,7 +713,7 @@ function varietyTable(list){
     h += '<tr><td class="l">' + esc(SHORTV[v] || v) + (maxT ? "" : ' <span class="vt-s">(sample)</span>') + '</td><td>' + l.length + (maxT ? '<span class="vt-s"> / ' + maxT + '</span>' : "") + '</td><td>' + dash(fb) + '</td><td title="' + esc(dtip) + '">' + dash(dsp) + '</td><td>' + dash(fa) + '</td><td>' + dash(nw.length) + '</td><td>' + dash(nwp) + '</td><td>' + pair(ap.length, app) + '</td><td' + (ot.length ? ' class="vt-o" title="' + esc(tip) + '"' : "") + '>' + pair(ot.length, otp) + '</td><td><b>' + app + '</b>' + (maxT ? '<span class="vt-s"> / ' + mp + '</span>' : "") + '</td></tr>';
   });
   h += '<tr class="vt-tot"><td class="l">Total</td><td>' + tF + '<span class="vt-s"> / ' + tT + '</span></td><td>' + dash(tB) + '</td><td>' + dash(tDp) + '</td><td>' + dash(tA) + '</td><td>' + dash(tNt) + '</td><td>' + dash(tNp) + '</td><td>' + pair(tAt, tAp) + '</td><td>' + pair(tOt, tOp) + '</td><td><b>' + tAp + '</b><span class="vt-s"> / ' + tM + '</span></td></tr></tbody></table></div>';
-  return h + '<p class="hint" style="margin-top:6px;font-size:12px;">As of ' + esc(fmtFull(td)) + '. New transplant = planted today. Disposed = plants disposed today. Hover Other cultivar to see which cultivars. Total plants counts the approved cultivar only.</p>';
+  return h + '<p class="hint" style="margin-top:6px;font-size:12px;">Since ' + esc(winLbl) + ' (resets every day at 9pm). New transplant = trays transplanted since then. Disposed = plants disposed since then. Hover Other cultivar to see which cultivars. Total plants counts the approved cultivar only.</p>';
 }
 
 // South: trays 3-13 of T6-T4 on 3S2, T3-T1 on 3S1; trays 1-2 of all tiers on the Buffer tank.
