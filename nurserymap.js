@@ -1,5 +1,5 @@
 // ============================================================================
-// Level 1 — Nursery tray map. 4 tiers x 14 trays, shown right to left (14 ... 1),
+// Level 1 — Nursery tray map. 4 tiers x 14 trays, shown left to right (1 ... 14),
 // tier 1 at the bottom. One Firestore doc: meta/nurseryMap
 //   { trays: { "T2-7": { date: "<seeded>", crop?: "<other crop>", plants?: n } },
 //     history: [ { k, crop, plants, date, exitType: "level1"|"level3"|"disposed", exitDate, note } ],
@@ -222,7 +222,7 @@ function render(){
   let h = '<section class="nl-block"><div class="nl-bh"><span class="nl-no">03</span><span class="nl-bt">Nursery — tray map</span><span class="nl-count">' + used + ' / ' + (TIERS.length * POS) + ' trays · ' + plants + ' plants</span></div>';
   if (loadError) h += '<div class="kiosk-message err">Couldn\'t load: ' + esc(loadError) + '</div>';
   if (!loaded && !loadError) h += '<p class="hint">Loading…</p>';
-  h += '<p class="nm-note">4 tiers, 14 trays each, shown right to left (14 … 1) with tier 1 at the bottom. One tray holds up to ' + PPT + ' plants. Each tray shows the date it was seeded for germination and how many days ago.' + (isAdmin ? ' Tap a tray to seed or change it; press and hold a tray, then drop it on another slot to shift it.' : '') + '</p>';
+  h += '<p class="nm-note">4 tiers, 14 trays each, shown left to right (1 … 14) with tier 1 at the bottom. One tray holds up to ' + PPT + ' plants. Each tray shows the date it was seeded for germination and how many days ago.' + (isAdmin ? ' Tap a tray to seed or change it; press and hold a tray, then drop it on another slot to shift it.' : '') + '</p>';
   if (isAdmin && last) h += '<div class="nl-actions"><button class="btn" data-action="undo">Undo last change</button></div>';
   h += cropPanel();
   h += '<div class="l3m-leg"><span><u></u>Empty</span><span><u style="background:var(--sage,#d3dccf)"></u>Seeded</span><span><u style="background:#f7d9a6;border-color:#d4871c"></u>Not this tier\'s crop</span><span><u style="background:#2f7f86"></u>Days since seeded</span></div>';
@@ -231,7 +231,7 @@ function render(){
     let u = 0; for (let p = 1; p <= POS; p++) if (state.trays[keyOf(t, p)]) u++;
     h += '<div class="l3m-tier"><div class="l3m-th"><span class="t">T' + t + '</span><span class="c">' + esc(TIER_CROP[t]) + '</span><span class="n">' + u + '/' + POS + ' · ' + (POS - u) + ' free</span>' + (isAdmin && u < POS ? '<button class="btn" data-action="seedTier" data-t="' + t + '">+ Seed trays</button>' : '') + '</div>' +
       '<div class="l3m-cells" style="grid-template-columns:repeat(' + POS + ',minmax(40px,1fr));">';
-    for (let p = POS; p >= 1; p--) h += cellHtml(t, p);
+    for (let p = 1; p <= POS; p++) h += cellHtml(t, p);
     h += '</div></div>';
   });
   h += '</div></div></section>';
