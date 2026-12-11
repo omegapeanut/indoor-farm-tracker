@@ -781,7 +781,7 @@ function varietyTable(list){
   const dash = (n) => n ? n : "-";
   const SHORTV = { "Mini Red Romaine Lettuce": "Mini Red Romaine", "Garland Chrysanthemum": "Garland Chrysanthemum" };
   const pair = (t, p) => t ? '<b>' + t + '</b><span class="vt-s"> · ' + p + '</span>' : "-";
-  let h = '<div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Trays<br>with crops</th><th>Old crops<br>to remove<br>(Trays)</th><th>Disposed<br>(wilted)</th><th>New MF<br>crops<br>(Trays)</th><th>New transp.<br>(trays)</th><th>New transp.<br>(plants)</th><th>Approved<br>trays · plants</th><th>Other cultivar<br>trays · plants</th><th>Total plants<br>(approved only)</th></tr></thead><tbody>';
+  let h = '<div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Trays<br>with crops</th><th>Old crops<br>to remove<br>(Trays)</th><th>Disposed<br>(wilted)</th><th>New transp.<br>(trays)</th><th>New transp.<br>(plants)</th><th>Approved<br>trays · plants</th><th>Other cultivar<br>trays · plants</th><th>Total plants<br>(approved only)</th></tr></thead><tbody>';
   let tT = 0, tF = 0, tB = 0, tA = 0, tM = 0, tDp = 0, tDt = 0, tNt = 0, tNp = 0, tAt = 0, tAp = 0, tOt = 0, tOp = 0;
   names.forEach(v => {
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
@@ -794,9 +794,9 @@ function varietyTable(list){
     const by = {}; ot.forEach(x => { const c = by[x.cv] = by[x.cv] || { t: 0, p: 0 }; c.t++; c.p += trayPlants(x); });
     const tip = Object.keys(by).map(n => n + ": " + plural(by[n].t, "tray") + ", " + by[n].p + " plants").join("\n");
     const dtip = dst ? plural(dst, "tray") + " disposed today" : "";
-    h += '<tr><td class="l">' + esc(SHORTV[v] || v) + (maxT ? "" : ' <span class="vt-s">(sample)</span>') + '</td><td>' + l.length + (maxT ? '<span class="vt-s"> / ' + maxT + '</span>' : "") + '</td><td>' + dash(fb) + '</td><td title="' + esc(dtip) + '">' + dash(dsp) + '</td><td>' + dash(fa) + '</td><td>' + dash(nw.length) + '</td><td>' + dash(nwp) + '</td><td>' + pair(ap.length, app) + '</td><td' + (ot.length ? ' class="vt-o" title="' + esc(tip) + '"' : "") + '>' + pair(ot.length, otp) + '</td><td><b>' + app + '</b>' + (maxT ? '<span class="vt-s"> / ' + mp + '</span>' : "") + '</td></tr>';
+    h += '<tr><td class="l">' + esc(SHORTV[v] || v) + (maxT ? "" : ' <span class="vt-s">(sample)</span>') + '</td><td>' + l.length + (maxT ? '<span class="vt-s"> / ' + maxT + '</span>' : "") + '</td><td>' + dash(fb) + '</td><td title="' + esc(dtip) + '">' + dash(dsp) + '</td><td>' + dash(nw.length) + '</td><td>' + dash(nwp) + '</td><td>' + pair(ap.length, app) + '</td><td' + (ot.length ? ' class="vt-o" title="' + esc(tip) + '"' : "") + '>' + pair(ot.length, otp) + '</td><td><b>' + app + '</b>' + (maxT ? '<span class="vt-s"> / ' + mp + '</span>' : "") + '</td></tr>';
   });
-  h += '<tr class="vt-tot"><td class="l">Total</td><td>' + tF + '<span class="vt-s"> / ' + tT + '</span></td><td>' + dash(tB) + '</td><td>' + dash(tDp) + '</td><td>' + dash(tA) + '</td><td>' + dash(tNt) + '</td><td>' + dash(tNp) + '</td><td>' + pair(tAt, tAp) + '</td><td>' + pair(tOt, tOp) + '</td><td><b>' + tAp + '</b><span class="vt-s"> / ' + tM + '</span></td></tr></tbody></table></div>';
+  h += '<tr class="vt-tot"><td class="l">Total</td><td>' + tF + '<span class="vt-s"> / ' + tT + '</span></td><td>' + dash(tB) + '</td><td>' + dash(tDp) + '</td><td>' + dash(tNt) + '</td><td>' + dash(tNp) + '</td><td>' + pair(tAt, tAp) + '</td><td>' + pair(tOt, tOp) + '</td><td><b>' + tAp + '</b><span class="vt-s"> / ' + tM + '</span></td></tr></tbody></table></div>';
   return h + '<p class="hint" style="margin-top:6px;font-size:12px;">Since ' + esc(winLbl) + ' (resets every day at 9pm). New transplant = trays transplanted since then. Disposed = plants disposed since then. Hover Other cultivar to see which cultivars. Total plants counts the approved cultivar only.</p>';
 }
 
