@@ -244,7 +244,7 @@ function summaryTables(germ, nur, gUsed, nUsed){
   const rows = [...names].map(v => {
     const g = sumTrays(germ.filter(b => b.variety === v)), n = sumTrays(nur.filter(b => b.variety === v));
     return { v, g, n, t: g + n };
-  }).filter(r => r.t > 0).sort((a, b) => b.t - a.t || a.v.localeCompare(b.v));
+  }).filter(r => r.t > 0).sort((a, b) => vRank(a.v) - vRank(b.v) || a.v.localeCompare(b.v));
   let h = '';
   if (!rows.length) return h + '<div class="empty-state">No trays recorded yet.</div>';
   h += '<table class="nl-table"><thead><tr><th>Variety</th><th>Germination (max ' + state.capGerm + ')</th><th>Nursery (max ' + state.capNursery + ')</th><th>Total (max ' + (state.capNursery + state.capGerm) + ')</th></tr></thead><tbody>';
