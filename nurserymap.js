@@ -17,7 +17,7 @@ const REF = doc(db, "meta", "nurseryMap");
 const POS = 14, PPT = 100;
 const TIERS = [4, 3, 2, 1];                       // top to bottom
 const TIER_CROP = { 1: "Swiss Chard", 2: "Mustard", 3: "Crystal Green Lettuce", 4: "Mini Red Romaine Lettuce" };
-const CROPS = ["Perilla", "Mustard", "Sorrel", "Mizuna", "Swiss Chard", "Kale", "Ice Plant", "Red Coral Lettuce", "Crystal Green Lettuce", "Mini Red Romaine Lettuce", "Garland Chrysanthemum"];
+const CROPS = ["Mini Red Romaine Lettuce", "Crystal Green Lettuce", "Red Coral Lettuce", "Garland Chrysanthemum", "Ice Plant", "Kale", "Swiss Chard", "Mizuna", "Sorrel", "Mustard", "Perilla"];
 const SHORT = { "Mini Red Romaine Lettuce": "Red Romaine", "Crystal Green Lettuce": "Crystal Green", "Red Coral Lettuce": "Red Coral", "Garland Chrysanthemum": "Garland", "Swiss Chard": "Swiss Chard" };
 const EXIT = { level1: { word: "Sent to Level 1", btn: "To Level 1 (robot arm)", cls: "tp" }, level3: { word: "Sent to Level 3", btn: "To Level 3 (manual)", cls: "hv" }, disposed: { word: "Disposed", btn: "Dispose", cls: "dp" } };
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -208,7 +208,7 @@ function cellHtml(t, p){
 function cropPanel(){
   const n = {}, tierN = {}; let plants = 0, total = 0;
   Object.keys(state.trays).forEach(k => { const c = cropOf(k); n[c] = (n[c] || 0) + 1; if (fltCrops.has(c)){ total++; plants += plOf(state.trays[k]); const q = parseKey(k); tierN[q.t] = (tierN[q.t] || 0) + 1; } });
-  const names = [...TIERS.map(t => TIER_CROP[t]), ...CROPS.filter(c => !TIERS.some(t => TIER_CROP[t] === c) && ((n[c] || 0) > 0 || fltCrops.has(c)))];
+  const names = CROPS.filter(c => TIERS.some(t => TIER_CROP[t] === c) || (n[c] || 0) > 0 || fltCrops.has(c));
   const chip = (c) => '<button class="flt-chip' + (fltCrops.has(c) ? " on" : "") + '" data-action="fltCrop" data-c="' + esc(c) + '" aria-pressed="' + (fltCrops.has(c) ? "true" : "false") + '">' + esc(c) + '<b>' + (n[c] || 0) + '</b></button>';
   let h = '<div class="flt-croprow"><span class="flt-lbl">Crop</span>' + names.map(chip).join("") + (fltCrops.size ? '<button class="flt-clear" data-action="fltCropClear">Clear crops</button>' : '') + '</div>';
   if (fltCrops.size){

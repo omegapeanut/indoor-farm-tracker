@@ -754,7 +754,7 @@ function datesTable(list){
     g.get(k).ps.push(x.p); g.get(k).pls.push(trayPlants(x));
   });
   const order = (r, t) => (r === "N" ? 0 : 100) + t;
-  const rows = [...g.values()].sort((a, b) => a.crop.localeCompare(b.crop) || order(a.r, a.t) - order(b.r, b.t) || (a.date || "9999").localeCompare(b.date || "9999"));
+  const rows = [...g.values()].sort((a, b) => cropRank(a.crop) - cropRank(b.crop) || a.crop.localeCompare(b.crop) || order(a.r, a.t) - order(b.r, b.t) || (a.date || "9999").localeCompare(b.date || "9999"));
   const totals = {}; rows.forEach(r => { totals[r.crop] = (totals[r.crop] || 0) + r.ps.length; });
   let h = '<div style="overflow-x:auto;"><table class="nl-table"><thead><tr><th>Crop</th><th>Date planted</th><th>Day</th><th>Tier &amp; trays</th><th>Trays</th><th>Plants</th><th>Per tray</th><th>Type</th></tr></thead><tbody>', prev = null;
   rows.forEach(r => {
@@ -771,7 +771,7 @@ function varietyTable(list){
   const crops = {};
   RACKS.forEach(rk => TIERS.forEach(t => { const c = rk.tiers[t]; crops[c] = (crops[c] || 0) + posOf(rk.id); }));
   list.forEach(x => { if (!(x.crop in crops)) crops[x.crop] = 0; });
-  const names = Object.keys(crops).sort((a, b) => a.localeCompare(b));
+  const names = Object.keys(crops).sort((a, b) => cropRank(a) - cropRank(b) || a.localeCompare(b));
   const td = today();
   // day window runs from 9pm to 9pm: "new" = logged since the last 9pm
   const nowD = new Date(), winStart = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 21, 0, 0);
@@ -879,7 +879,7 @@ function floorPlan(){
 
 // Crops consolidated by planting period: before 1 Oct vs from 1 Oct, with the dates and totals.
 function consolidation(list){
-  const names = [...new Set(list.map(x => x.crop))].sort((a, b) => a.localeCompare(b));
+  const names = [...new Set(list.map(x => x.crop))].sort((a, b) => cropRank(a) - cropRank(b) || a.localeCompare(b));
   if (!names.length) return '<div class="empty-state">No trays recorded yet.</div>';
   const dateLines = (l) => {
     const m = {}; l.forEach(x => { const d = x.date || ""; m[d] = (m[d] || 0) + 1; });
@@ -1194,7 +1194,9 @@ async function importOld(){
 
 // ---------------------------------------------------------------- big-button recording mode (iPad)
 let rec = null;
-const CROP_ORDER = [...new Set(RACKS.flatMap(rk => [1, 2, 3, 4, 5, 6].map(t => rk.tiers[t])))];
+const CROP_SEQ = ["Mini Red Romaine Lettuce", "Crystal Green Lettuce", "Red Coral Lettuce", "Garland Chrysanthemum", "Ice Plant", "Kale", "Swiss Chard", "Mizuna", "Sorrel", "Mustard", "Perilla"];
+const CROP_ORDER = [...new Set([...CROP_SEQ, ...RACKS.flatMap(rk => [1, 2, 3, 4, 5, 6].map(t => rk.tiers[t]))])];
+function cropRank(c){ const i = CROP_SEQ.indexOf(c); return i < 0 ? 99 : i; }
 const addDays = (key, n) => { const d = toDate(key); d.setDate(d.getDate() + n); return toKey(d); };
 const dateLong = (key) => toDate(key).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 

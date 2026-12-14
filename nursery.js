@@ -21,7 +21,8 @@ const REF = doc(db, "meta", "nurseryLog");
 const root = document.getElementById("nurseryLogRoot");
 
 // The farm's 11 crops, named exactly as in the existing Plant Types list.
-const DEFAULT_VARIETIES = ["Perilla", "Mustard", "Sorrel", "Mizuna", "Swiss Chard", "Kale", "Ice Plant", "Red Coral Lettuce", "Crystal Green Lettuce", "Mini Red Romaine Lettuce", "Garland Chrysanthemum"];
+const DEFAULT_VARIETIES = ["Mini Red Romaine Lettuce", "Crystal Green Lettuce", "Red Coral Lettuce", "Garland Chrysanthemum", "Ice Plant", "Kale", "Swiss Chard", "Mizuna", "Sorrel", "Mustard", "Perilla"];
+const vRank = (v) => { const i = DEFAULT_VARIETIES.indexOf(v); return i < 0 ? 99 : i; };
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const EXIT_LABELS = { level1: "Level 1 (robot arm)", level3: "Level 3 (manual)", disposed: "Disposed" };
 
@@ -253,7 +254,7 @@ function summaryTables(germ, nur, gUsed, nUsed){
 }
 
 function patternSection(stats){
-  const rows = Object.keys(stats).filter(v => stats[v].germ.length || stats[v].nursery.length || stats[v].exited).sort();
+  const rows = Object.keys(stats).filter(v => stats[v].germ.length || stats[v].nursery.length || stats[v].exited).sort((a, b) => vRank(a) - vRank(b) || a.localeCompare(b));
   let h = '';
   if (!rows.length) return h + '<p class="hint">Average days will appear here once batches have dates and have moved through.</p>';
   h += '<table class="nl-table"><thead><tr><th>Variety</th><th>Avg days in germination</th><th>Avg days in nursery</th><th>→ L1</th><th>→ L3</th><th>Disposed</th></tr></thead><tbody>';
@@ -286,7 +287,7 @@ function closeModal(){ const o = document.getElementById("nlOverlay"); if (o) o.
 const val = (id) => document.getElementById(id).value;
 
 function varietyOptions(selected){
-  const names = [...new Set([...state.varieties, ...state.batches.map(b => b.variety)])].sort((a, b) => a.localeCompare(b));
+  const names = [...new Set([...state.varieties, ...state.batches.map(b => b.variety)])].sort((a, b) => vRank(a) - vRank(b) || a.localeCompare(b));
   return '<option value="">— Select variety —</option>' + names.map(n => '<option value="' + esc(n) + '"' + (n === selected ? " selected" : "") + '>' + esc(n) + '</option>').join("") + '<option value="__new">➕ New variety…</option>';
 }
 
