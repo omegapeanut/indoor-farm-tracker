@@ -278,6 +278,7 @@ const STYLE = `
   .l3m-leg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px}
 }
 .l3m-leg span{display:inline-flex;align-items:center;gap:5px}
+.tm-sub{font-size:13px;line-height:1.35;margin:0 0 8px}.tm-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tm-row .field,.tm-card{min-width:0}.tm-checks{display:flex;gap:18px;flex-wrap:wrap;margin:2px 0 8px}.tm-checks label{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0}.tm-checks input{width:20px;height:20px}.tm-card{background:#fff;border:1px solid #e1ded2;border-radius:12px;padding:9px 11px;margin:8px 0}.tm-t{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:#5d5d52;margin-bottom:6px}.tm-t small{text-transform:none;font-weight:500;letter-spacing:0;opacity:.8}.tm-card>input{width:100%;box-sizing:border-box;margin-bottom:8px}.tm-inl{display:flex;gap:8px}.tm-inl input{flex:1;min-width:0}.tm-inl .btn{flex:0 0 auto}.tm-2 .btn{flex:1}.tm-small{display:flex;gap:8px;margin:6px 0}.tm-small .btn{flex:1;font-size:13px;padding:8px 6px}.tm-foot{display:flex;gap:8px;margin-top:8px}.tm-foot .btn{flex:1}
 .l3m-leg u{display:inline-block;width:14px;height:14px;border-radius:4px;border:1.5px solid rgba(0,0,0,.25);text-decoration:none}
 `;
 
@@ -1031,7 +1032,7 @@ const $m = () => document.getElementById("l3mModal");
 function openModal(html){ $m().innerHTML = html; document.getElementById("l3mOverlay").classList.add("active"); }
 function closeModal(){ const o = document.getElementById("l3mOverlay"); if (o) o.classList.remove("active"); }
 const val = (id) => document.getElementById(id).value;
-const typeSel = (v) => '<select id="l3mType"><option value="new"' + (v !== "old" ? " selected" : "") + '>New crop</option><option value="old"' + (v === "old" ? " selected" : "") + '>Old crop</option></select>';
+const typeSel = (v) => '<input type="hidden" id="l3mType" value="' + (v === "old" ? "old" : "new") + '">';
 
 const sampleNames = () => [...new Set(Object.values(state.trays).map(t => t && t.crop).filter(c => c && !CROP_ORDER.includes(c)))].sort();
 const cropSel = (tierCrop, cur, pest, cv) => {
@@ -1057,18 +1058,25 @@ function openTray(k){
     openModal(head + '<div class="sub">Empty tray (' + (q.r === "N" ? "North" : "South") + ' rack, tier ' + q.t + ', position ' + q.p + ')' + (cur ? ' · currently marked <b>' + cur + '</b>' : '') + '.</div>' +
       '<div class="field"><label>Label this empty tray</label><div class="field" style="margin:0 0 8px;"><label style="font-size:11px;">Date</label><input type="date" id="l3mEmpDate" value="' + today() + '"></div><div class="nl-btnrow"><button class="btn" data-m="emptyMark" data-v="dirty" data-k="' + k + '" style="background:#dcc7ab;border-color:#8a5a2b;">Dirty — needs cleaning</button><button class="btn" data-m="emptyMark" data-v="clean" data-k="' + k + '" style="background:#e1f0fa;">Clean</button>' + (cur ? '<button class="btn" data-m="emptyMark" data-v="" data-k="' + k + '">Clear label</button>' : '') + '</div></div>' +
       '<div class="sub" style="margin-top:10px;"><b>Or transplant a crop into it:</b></div>' +
-      '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + today() + '"></div><div class="field"><label>New or old crop</label>' + typeSel("new") + '</div></div>' + cropSel(tierCrop, tierCrop, false, "") + plantsField(crop, "") + status +
+      '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + today() + '"></div>' + typeSel("new") + '</div></div>' + cropSel(tierCrop, tierCrop, false, "") + plantsField(crop, "") + status +
       '<div class="modal-actions"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveTray" data-k="' + k + '">Transplant</button></div>');
     return;
   }
   const age = daysBetween(tr.date, today());
-  openModal(head + '<div class="sub">' + plural(1, "tray") + ' · ' + plOf(tr, crop) + ' plants · planted ' + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + (tr.cv ? ' · <b style="color:#1e6fb8;">cultivar: ' + esc(tr.cv) + '</b>' : '') + (tr.u && tr.u.t ? '<br><span style="font-size:12px;opacity:.75;">Last updated by <b>' + esc(tr.u.by || "?") + '</b> · ' + esc(logTime(tr.u.t).day) + ' ' + logTime(tr.u.t).clock + '</span>' : '') + '</div>' +
-    '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + esc(tr.date || "") + '"></div><div class="field"><label>New or old crop</label>' + typeSel(tr.type === "old" ? "old" : "new") + '</div></div>' + cropSel(tierCrop, crop, tr.pest, tr.cv) + plantsField(crop, tr.plants && plOf(tr, crop) !== ppt(crop) ? plOf(tr, crop) : "") + status +
-    '<div class="field"><label>Add leftover plants to this tray (counted as transplant)</label><div style="display:flex;gap:8px;"><input type="number" inputmode="numeric" id="l3mAdd" min="1" step="1" placeholder="e.g. 10" style="flex:1;"><button class="btn" data-m="trayAdd" data-k="' + k + '">Add to tray</button></div></div>' +
-    '<div class="field"><label>Plants to harvest or dispose (blank = whole tray, ' + plOf(tr, crop) + ')</label><input type="number" inputmode="numeric" id="l3mOut" min="1" step="1" placeholder="whole tray"></div>' +
-    '<div class="nl-btnrow"><button class="btn primary" data-m="trayExit" data-kind="harvested" data-k="' + k + '">Harvested</button><button class="btn danger" data-m="trayExit" data-kind="disposed" data-k="' + k + '">Dispose</button></div>' +
-    '<div class="nl-btnrow"><button class="btn" data-m="toAgv" data-k="' + k + '">Move to AGV trolley</button></div>' +
-    '<div class="modal-actions"><div style="display:flex;gap:6px;"><button class="btn danger" data-m="trayRemove" data-k="' + k + '">Entered by mistake — empty it</button></div><div style="display:flex;gap:6px;"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveTray" data-k="' + k + '">Save</button></div></div>');
+  const smp = sampleNames(); if (crop && !CROP_ORDER.includes(crop) && !smp.includes(crop)) smp.push(crop);
+  const pl0 = tr.plants && plOf(tr, crop) !== ppt(crop) ? plOf(tr, crop) : "";
+  const cropOpts = CROP_ORDER.map(c => '<option value="' + esc(c) + '"' + (c === crop ? " selected" : "") + '>' + esc(c) + (c === tierCrop ? " (this tier)" : "") + '</option>').join("") + smp.map(c => '<option value="' + esc(c) + '"' + (c === crop ? " selected" : "") + '>' + esc(c) + ' (sample)</option>').join("") + '<option value="__new__">Other — type a new name…</option>';
+  const cvv = tr.cv && tr.cv !== "?" ? tr.cv : "";
+  openModal(head + '<div class="sub tm-sub">' + plOf(tr, crop) + ' plants · planted ' + fmtFull(tr.date) + (age != null ? ' (day ' + age + ')' : '') + (tr.cv ? ' · <b style="color:#1e6fb8;">' + esc(tr.cv) + '</b>' : '') + (tr.u && tr.u.t ? '<br><span style="font-size:12px;opacity:.75;">Last updated by <b>' + esc(tr.u.by || "?") + '</b> · ' + esc(logTime(tr.u.t).day) + ' ' + logTime(tr.u.t).clock + '</span>' : '') + '</div>' +
+    typeSel(tr.type === "old" ? "old" : "new") +
+    '<div class="tm-row"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + esc(tr.date || "") + '"></div><div class="field"><label>Plants (full = ' + ppt(crop) + ')</label><input type="number" inputmode="numeric" id="l3mPl" min="1" step="1" placeholder="full tray" value="' + pl0 + '"></div></div>' +
+    '<div class="field"><label>Crop</label><select id="l3mCrop">' + cropOpts + '</select><input type="text" id="l3mCropNew" maxlength="40" placeholder="Name of the sample / test crop" style="display:none;margin-top:6px;"></div>' +
+    '<div class="tm-checks"><label><input type="checkbox" id="l3mPest"' + (tr.pest ? " checked" : "") + '> Green P</label><label><input type="checkbox" id="l3mCv"' + (tr.cv ? " checked" : "") + '> Different cultivar</label></div>' +
+    '<input type="text" id="l3mCvName" maxlength="40" placeholder="Which crop / cultivar is it?" value="' + esc(cvv) + '" style="margin-bottom:8px;' + (tr.cv ? "" : "display:none;") + '">' +
+    '<div class="tm-card"><div class="tm-t">Add leftover plants <small>(counted as transplant)</small></div><div class="tm-inl"><input type="number" inputmode="numeric" id="l3mAdd" min="1" step="1" placeholder="e.g. 10"><button class="btn" data-m="trayAdd" data-k="' + k + '">Add to tray</button></div></div>' +
+    '<div class="tm-card"><div class="tm-t">Harvest or dispose <small>(blank = whole tray, ' + plOf(tr, crop) + ')</small></div><input type="number" inputmode="numeric" id="l3mOut" min="1" step="1" placeholder="whole tray"><div class="tm-inl tm-2"><button class="btn primary" data-m="trayExit" data-kind="harvested" data-k="' + k + '">Harvested</button><button class="btn danger" data-m="trayExit" data-kind="disposed" data-k="' + k + '">Dispose</button></div></div>' +
+    '<div class="tm-small"><button class="btn" data-m="toAgv" data-k="' + k + '">Move to AGV trolley</button><button class="btn danger" data-m="trayRemove" data-k="' + k + '">Empty (entered by mistake)</button></div>' +
+    '<div class="tm-foot"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveTray" data-k="' + k + '">Save</button></div>');
 }
 
 function saveTray(k){
@@ -1109,7 +1117,7 @@ function summarize(keys){
 function openTransplant(keys){
   openModal('<h3>Transplant ' + plural(keys.length, "tray") + '</h3><div class="sub">' + esc(summarize(keys)) + '</div>' +
     '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + today() + '"></div>' +
-    '<div class="field"><label>New or old crop</label>' + typeSel() + '</div></div>' + plantsField(null, "", "full tray (leave blank)") +
+    '' + typeSel() + '</div></div>' + plantsField(null, "", "full tray (leave blank)") +
     '<div class="modal-actions"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveTransplant" data-keys="' + esc(keys.join(",")) + '">Transplant</button></div>');
 }
 
@@ -1124,7 +1132,7 @@ function openFillTier(r, t){
   openModal('<h3>Transplant into T' + t + ' · ' + esc(cropAt(r, t)) + '</h3><div class="sub">' + (r === "N" ? "North" : "South") + ' rack. Trays fill the next empty positions, starting at ' + r + free[0] + '. ' + free.length + ' empty.</div>' +
     '<div class="row2"><div class="field"><label>Number of trays</label><input type="number" id="l3mN" min="1" max="' + free.length + '" step="1" value="1"></div>' +
     '<div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + today() + '"></div></div>' +
-    '<div class="row2"><div class="field"><label>New or old crop</label>' + typeSel() + '</div>' + plantsField(cropAt(r, t), "", "full tray") + '</div>' +
+    '<div class="row2">' + typeSel() + '</div>' + plantsField(cropAt(r, t), "", "full tray") + '</div>' +
     '<div class="modal-actions"><button class="btn" data-m="cancel">Cancel</button><button class="btn primary" data-m="saveFill" data-r="' + r + '" data-t="' + t + '">Transplant</button></div>');
 }
 
