@@ -783,13 +783,12 @@ function varietyTable(list){
   const hStart = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 8, 0, 0); if (hStart > nowD) hStart.setDate(hStart.getDate() - 1);
   if (pk){ hStart.setTime(new Date(pk[0], pk[1] - 1, pk[2], 8, 0, 0).getTime()); hEnd = new Date(pk[0], pk[1] - 1, pk[2] + 1, 8, 0, 0); }
   const hLog = winLog;
-  const hLbl = winLbl;
   const dayNote = vtDay ? "Showing " + fmtFull(vtDay) + ". New transplant, Disposed and Daily harvest = from 9pm the evening before to 9pm that day. Tray, Approved and Total columns always show current stock." : "";
   const winLbl = (winStart.getDate() + " " + MONTHS[winStart.getMonth()] + " 9pm");
   const dash = (n) => n ? n : "-";
   const SHORTV = { "Mini Red Romaine Lettuce": "Mini Red Romaine", "Garland Chrysanthemum": "Garland Chrysanthemum" };
   const pair = (t, p) => t ? '<b>' + t + '</b><span class="vt-s"> · ' + p + '</span>' : "-";
-  let h = '<div class="vt-day"><label>View day <input type="date" id="vtDay" value="' + esc(vtDay) + '"></label>' + '<button class="btn" data-action="vtYest">Yesterday</button>' + (vtDay ? '<button class="btn" data-action="vtToday">Back to live</button>' : '<span class="vt-s">Live: harvest since ' + esc(hLbl) + '</span>') + '</div><div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Tray with<br>Crops</th><th>New<br>Transplant<br>(Trays)</th><th>New<br>Transplant<br>(PPs)</th><th>Disposed<br>(Wilted)</th><th>Approved<br>Plants<br>(Trays)</th><th>Daily<br>Harvest<br>(PPs)</th><th>Other Cultivar<br>Tray / Plants</th><th>Total plants<br>(Approved only)</th></tr></thead><tbody>';
+  let h = '<div class="vt-day"><label>View day <input type="date" id="vtDay" value="' + esc(vtDay) + '"></label>' + '<button class="btn" data-action="vtYest">Yesterday</button>' + (vtDay ? '<button class="btn" data-action="vtToday">Back to live</button>' : '<span class="vt-s">Live: harvest since ' + esc(winLbl) + '</span>') + '</div><div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Tray with<br>Crops</th><th>New<br>Transplant<br>(Trays)</th><th>New<br>Transplant<br>(PPs)</th><th>Disposed<br>(Wilted)</th><th>Approved<br>Plants<br>(Trays)</th><th>Daily<br>Harvest<br>(PPs)</th><th>Other Cultivar<br>Tray / Plants</th><th>Total plants<br>(Approved only)</th></tr></thead><tbody>';
   let tT = 0, tF = 0, tB = 0, tA = 0, tM = 0, tDp = 0, tHp = 0, tDt = 0, tNt = 0, tNp = 0, tAt = 0, tAp = 0, tOt = 0, tOp = 0;
   names.forEach(v => {
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
