@@ -783,12 +783,13 @@ function varietyTable(list){
   const hStart = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 8, 0, 0); if (hStart > nowD) hStart.setDate(hStart.getDate() - 1);
   if (pk){ hStart.setTime(new Date(pk[0], pk[1] - 1, pk[2], 8, 0, 0).getTime()); hEnd = new Date(pk[0], pk[1] - 1, pk[2] + 1, 8, 0, 0); }
   const hLog = (state.log || []).filter(e => !e.undone && e.a !== "undo" && new Date(e.t) >= hStart && new Date(e.t) < hEnd);
+  const hLbl = hStart.getDate() + " " + MONTHS[hStart.getMonth()] + " 8am";
   const dayNote = vtDay ? "Showing " + fmtFull(vtDay) + ". Daily harvest = plants harvested from 8am that day to 8am the next day. New transplant and Disposed = from 9pm the evening before to 9pm that day. Tray, Approved and Total columns always show current stock." : "";
   const winLbl = (winStart.getDate() + " " + MONTHS[winStart.getMonth()] + " 9pm");
   const dash = (n) => n ? n : "-";
   const SHORTV = { "Mini Red Romaine Lettuce": "Mini Red Romaine", "Garland Chrysanthemum": "Garland Chrysanthemum" };
   const pair = (t, p) => t ? '<b>' + t + '</b><span class="vt-s"> · ' + p + '</span>' : "-";
-  let h = '<div class="vt-day"><label>View day <input type="date" id="vtDay" value="' + esc(vtDay) + '"></label>' + (vtDay ? '<button class="btn" data-action="vtToday">Back to live</button>' : '<span class="vt-s">Live: current day windows</span>') + '</div><div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Tray with<br>Crops</th><th>Old Crops<br>to Remove<br>(Trays)</th><th>New<br>Transplant<br>(Trays)</th><th>New<br>Transplant<br>(PPs)</th><th>Disposed<br>(Wilted)</th><th>Approved<br>Plants<br>(Trays)</th><th>Daily<br>Harvest<br>(PPs)</th><th>Other Cultivar<br>Tray / Plants</th><th>Total plants<br>(Approved only)</th></tr></thead><tbody>';
+  let h = '<div class="vt-day"><label>View day <input type="date" id="vtDay" value="' + esc(vtDay) + '"></label>' + '<button class="btn" data-action="vtYest">Yesterday</button>' + (vtDay ? '<button class="btn" data-action="vtToday">Back to live</button>' : '<span class="vt-s">Live: harvest since ' + esc(hLbl) + '</span>') + '</div><div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Tray with<br>Crops</th><th>Old Crops<br>to Remove<br>(Trays)</th><th>New<br>Transplant<br>(Trays)</th><th>New<br>Transplant<br>(PPs)</th><th>Disposed<br>(Wilted)</th><th>Approved<br>Plants<br>(Trays)</th><th>Daily<br>Harvest<br>(PPs)</th><th>Other Cultivar<br>Tray / Plants</th><th>Total plants<br>(Approved only)</th></tr></thead><tbody>';
   let tT = 0, tF = 0, tB = 0, tA = 0, tM = 0, tDp = 0, tHp = 0, tDt = 0, tNt = 0, tNp = 0, tAt = 0, tAp = 0, tOt = 0, tOp = 0;
   names.forEach(v => {
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
@@ -1403,6 +1404,7 @@ function onClick(e){
   else if (a === "fltCrop"){ const c = t.dataset.c; if (flt.crops.has(c)) flt.crops.delete(c); else flt.crops.add(c); render(); }
   else if (a === "fltCropClear"){ flt.crops.clear(); render(); }
   else if (a === "vtToday"){ vtDay = ""; render(); }
+  else if (a === "vtYest"){ const d = new Date(); d.setDate(d.getDate() - 1); vtDay = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); render(); }
   else if (a === "harvestTier" && isAdmin){
     sel.clear(); for (let p = 1; p <= posOf(t.dataset.r); p++){ const k = keyOf(t.dataset.r, +t.dataset.t, p); if (state.trays[k] && state.trays[k].ready) sel.add(k); }
     openExit("harvested");
