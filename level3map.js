@@ -306,6 +306,7 @@ function init(){
   render();
 }
 
+let pendingTop = null;
 function markEdited(prev, next){
   const me = whoName(auth.currentUser), nowIso = new Date().toISOString(), keys = new Set([...Object.keys(prev.trays || {}), ...Object.keys(next.trays || {}), ...Object.keys(prev.empties || {}), ...Object.keys(next.empties || {})]);
   keys.forEach(k => {
@@ -328,7 +329,7 @@ async function mutate(fn){
   Object.keys(next.empties).forEach(k => { if (next.trays[k]) delete next.empties[k]; });
   markEdited(state, next);
   try { const ents = logDiff(state, next, whoName(auth.currentUser)); if (ents.length) next.log = ents.concat(Array.isArray(next.log) ? next.log : []).slice(0, 600); next.log.forEach((x, i) => { if (i >= 40){ delete x.ub; delete x.ua; delete x.eb; delete x.ea; delete x.hn; } }); } catch (err){ console.warn("log", err); }
-  state = next;
+  state = next; pendingTop = null;
   render();
   try { await setDoc(REF, next); return true; }
   catch (e){ alert("Couldn't save: " + e.message); return false; }
@@ -429,9 +430,10 @@ function logDiff(prevR, nextR, by){
   // trays cleared without history (mistaken entries)
   const rm = removed.filter(k => !usedR.has(k));
   if (rm.length) out.push(mk("remove", { keys: rm, plants: rm.reduce((a, k) => a + plOf(prev.trays[k], cropOfKey(k, prev.trays)), 0) }));
+  if (pendingTop && prev.trays[pendingTop.k] && next.trays[pendingTop.k]){ const tk = pendingTop.k, tc = cropOfKey(tk, next.trays); out.push(mk("topup", { crop: tc, keys: [tk], plants: pendingTop.n, from: plOf(prev.trays[tk], tc), to: plOf(next.trays[tk], tc) })); }
   // ready flag toggles vs other edits
   const rdy = [], nrd = [], ed = [];
-  changed.filter(k => !usedC.has(k)).forEach(k => { const a = prev.trays[k], b = next.trays[k]; const sa = Object.assign({}, a), sb = Object.assign({}, b); ["ready", "readyDate"].forEach(f => { delete sa[f]; delete sb[f]; }); if (JSON.stringify(sa) === JSON.stringify(sb)) (b.ready ? rdy : nrd).push(k); else ed.push(k); });
+  changed.filter(k => !usedC.has(k) && !(pendingTop && pendingTop.k === k)).forEach(k => { const a = prev.trays[k], b = next.trays[k]; const sa = Object.assign({}, a), sb = Object.assign({}, b); ["ready", "readyDate"].forEach(f => { delete sa[f]; delete sb[f]; }); if (JSON.stringify(sa) === JSON.stringify(sb)) (b.ready ? rdy : nrd).push(k); else ed.push(k); });
   if (rdy.length) out.push(mk("ready", { keys: rdy, ready: true }));
   if (nrd.length) out.push(mk("ready", { keys: nrd, ready: false }));
   if (ed.length){
@@ -551,6 +553,7 @@ const ACT = {
   harvest:   { word: "Harvested",   cls: "hv", icon: "✂" },
   dispose:   { word: "Disposed",    cls: "dp", icon: "✕" },
   transplant:{ word: "Transplanted",cls: "tp", icon: "＋" },
+  topup:     { word: "Added",       cls: "tp", icon: "＋" },
   shift:     { word: "Shifted",     cls: "sh", icon: "⇄" },
   ready:     { word: "Marked",      cls: "rd", icon: "✓" },
   edit:      { word: "Edited",      cls: "ed", icon: "✎" },
@@ -568,6 +571,7 @@ function logLine(e){
   if (e.a === "agv"){ const c = e.crop ? '<b>' + esc(e.crop) + '</b>' : "tray"; return e.dir === "out" ? { head: "Moved " + c + " to the AGV trolley", sub: esc(keysSummary(e.keys)) + " · " + (e.plants || 0) + " plants" } : { head: "Placed the AGV tray (" + c + ") into the rack", sub: esc(keysSummary(e.keys)) + (e.from ? " · taken earlier from " + esc(lblK(e.from)) : "") + " · " + (e.plants || 0) + " plants" }; }
   const n = (e.keys || []).length, tr = n === 1 ? "1 tray" : n + " trays";
   const crop = e.crop ? '<b>' + esc(e.crop) + '</b>' : "";
+  if (e.a === "topup") return { head: "Added <b>" + (e.plants || 0) + "</b> leftover plants to " + (crop ? crop + " " : "") + "tray (counted as transplant)", sub: esc(keysSummary(e.keys)) + " · " + e.from + " → " + e.to + " plants" };
   if (e.a === "harvest") return { head: "Harvested " + (e.plants != null ? '<b>' + e.plants + '</b> ' : "") + 'plants' + (e.crop ? " of " + crop : ""), sub: esc(keysSummary(e.keys)) + (e.partial ? " · partial, balance stays in tray" : " · " + tr) };
   if (e.a === "dispose") return { head: "Disposed " + (e.plants != null ? '<b>' + e.plants + '</b> ' : "") + 'plants' + (e.crop ? " of " + crop : ""), sub: esc(keysSummary(e.keys)) + (e.partial ? " · partial, balance stays in tray" : " · " + tr) };
   if (e.a === "transplant") return { head: "Transplanted " + tr + (e.crop ? " of " + crop : ""), sub: esc(keysSummary(e.keys)) + " · " + (e.plants || 0) + " plants" + (e.date ? " · planted " + esc(fmtFull(e.date)) : "") };
@@ -794,7 +798,7 @@ function varietyTable(list){
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
     const fb = l.filter(x => x.date && x.date < CUT).length, fa = l.filter(x => x.date && x.date >= CUT).length;
     const nkeys = new Set(); winLog.filter(e => e.a === "transplant" && e.crop === v).forEach(e => (e.keys || []).forEach(k => { if (state.trays[k] && cropOfKey(k) === v) nkeys.add(k); }));
-    const nw = l.filter(x => nkeys.has(x.k)), nwp = sumPl(nw);
+    const nw = l.filter(x => nkeys.has(x.k)), nwp = sumPl(nw) + winLog.filter(e => e.a === "topup" && e.crop === v && !(e.keys || []).some(k => nkeys.has(k))).reduce((a, e) => a + (e.plants || 0), 0);
     const dl = winLog.filter(e => e.a === "dispose" && e.crop === v), dsp = dl.reduce((a, e) => a + (e.plants || 0), 0), dst = new Set(dl.flatMap(e => e.keys || [])).size;
     const hl = hLog.filter(e => e.a === "harvest" && e.crop === v), hvp = hl.reduce((a, e) => a + (e.plants || 0), 0);
     const ot = l.filter(x => x.cv), ap = l.filter(x => !x.cv), otp = sumPl(ot), app = sumPl(ap);
@@ -1060,6 +1064,7 @@ function openTray(k){
   const age = daysBetween(tr.date, today());
   openModal(head + '<div class="sub">' + plural(1, "tray") + ' · ' + plOf(tr, crop) + ' plants · planted ' + fmtFull(tr.date) + (age != null ? " (day " + age + ")" : "") + (tr.cv ? ' · <b style="color:#1e6fb8;">cultivar: ' + esc(tr.cv) + '</b>' : '') + (tr.u && tr.u.t ? '<br><span style="font-size:12px;opacity:.75;">Last updated by <b>' + esc(tr.u.by || "?") + '</b> · ' + esc(logTime(tr.u.t).day) + ' ' + logTime(tr.u.t).clock + '</span>' : '') + '</div>' +
     '<div class="row2"><div class="field"><label>Date planted</label><input type="date" id="l3mDate" value="' + esc(tr.date || "") + '"></div><div class="field"><label>New or old crop</label>' + typeSel(tr.type === "old" ? "old" : "new") + '</div></div>' + cropSel(tierCrop, crop, tr.pest, tr.cv) + plantsField(crop, tr.plants && plOf(tr, crop) !== ppt(crop) ? plOf(tr, crop) : "") + status +
+    '<div class="field"><label>Add leftover plants to this tray (counted as transplant)</label><div style="display:flex;gap:8px;"><input type="number" inputmode="numeric" id="l3mAdd" min="1" step="1" placeholder="e.g. 10" style="flex:1;"><button class="btn" data-m="trayAdd" data-k="' + k + '">Add to tray</button></div></div>' +
     '<div class="field"><label>Plants to harvest or dispose (blank = whole tray, ' + plOf(tr, crop) + ')</label><input type="number" inputmode="numeric" id="l3mOut" min="1" step="1" placeholder="whole tray"></div>' +
     '<div class="nl-btnrow"><button class="btn primary" data-m="trayExit" data-kind="harvested" data-k="' + k + '">Harvested</button><button class="btn danger" data-m="trayExit" data-kind="disposed" data-k="' + k + '">Dispose</button></div>' +
     '<div class="nl-btnrow"><button class="btn" data-m="toAgv" data-k="' + k + '">Move to AGV trolley</button></div>' +
@@ -1078,6 +1083,15 @@ function saveTray(k){
     if (tr){ if (crop !== tierCrop) tr.crop = crop; else delete tr.crop; if (pest) tr.pest = true; else delete tr.pest; if (cv) tr.cv = cv; else delete tr.cv; setPl(tr, pl, crop); tr.date = date; tr.type = type; }
     else { s.trays[k] = { date, ready, readyDate: ready ? d : null, type }; if (crop !== tierCrop) s.trays[k].crop = crop; if (pest) s.trays[k].pest = true; if (cv) s.trays[k].cv = cv; setPl(s.trays[k], pl, crop); }
   }).then(ok => { if (ok) closeModal(); });
+}
+
+function addToTray(k){
+  const n = parsePl(val("l3mAdd")); if (!n) return alert("Type how many plants to add.");
+  const tr = state.trays[k]; if (!tr) return;
+  const crop = cropOfKey(k), have = plOf(tr, crop), full = ppt(crop), after = have + n;
+  if (after > full && !confirm("That makes " + after + " plants, more than a full tray (" + full + "). Add anyway?")) return;
+  pendingTop = { k, n };
+  mutate(s => { setPl(s.trays[k], after, crop); }).then(ok => { pendingTop = null; if (ok) closeModal(); });
 }
 
 function setEmpty(keys, v, date){
@@ -1358,6 +1372,7 @@ function onClick(e){
     const a = m.dataset.m;
     if (a === "cancel") return closeModal();
     if (a === "saveTray") return saveTray(m.dataset.k);
+    if (a === "trayAdd") return addToTray(m.dataset.k);
     if (a === "toAgv") return moveToAgv(m.dataset.k);
     if (a === "agvPlace"){ closeModal(); placing = true; render(); return; }
     if (a === "trayExit"){
