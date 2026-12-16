@@ -134,7 +134,7 @@ const STYLE = `
 .vt th{font-size:10.5px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:#7a7a6e;padding:6px 5px;text-align:center;line-height:1.25;border-bottom:1.5px solid rgba(0,0,0,.18)}
 .vt td{padding:5px 5px;text-align:center;border-bottom:1px solid rgba(0,0,0,.08);line-height:1.2}
 .vt .l{text-align:left}
-.vt-s{opacity:.62;font-size:12px}
+.vt-s{opacity:.62;font-size:12px}.vt-day{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:13px}.vt-day input{font:inherit;padding:3px 6px;border:1px solid #c9c9bd;border-radius:6px;background:#fff;margin-left:6px}.vt-day .btn{padding:3px 10px;font-size:12px}
 .vt-o{color:#1e6fb8;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
 .vt-tot td{background:#d3dccf;font-weight:800;border-bottom:0}
 .l3m-cell.rec:not(.dirty){box-shadow:inset 0 0 0 3px #1e6fb8}
@@ -289,7 +289,7 @@ function init(){
   ov.innerHTML = '<div class="modal nl-modal" id="l3mModal"></div>';
   document.body.appendChild(ov);
   root.addEventListener("click", onClick);
-  root.addEventListener("change", (e) => { const t = e.target; if (t && t.dataset && t.dataset.pl){ const i = t.dataset.pl.lastIndexOf("|"); savePlanner(t.dataset.pl.slice(0, i), t.dataset.pl.slice(i + 1), t.value); } });
+  root.addEventListener("change", (e) => { const t = e.target; if (t && t.id === "vtDay"){ vtDay = t.value || ""; render(); return; } if (t && t.dataset && t.dataset.pl){ const i = t.dataset.pl.lastIndexOf("|"); savePlanner(t.dataset.pl.slice(0, i), t.dataset.pl.slice(i + 1), t.value); } });
   ov.addEventListener("click", onClick);
   ov.addEventListener("change", (e) => { if (e.target && e.target.id === "l3mCv"){ const n = document.getElementById("l3mCvName"); if (n){ n.style.display = e.target.checked ? "" : "none"; if (e.target.checked) n.focus(); } } if (e.target && e.target.id === "l3mCrop"){ const n = document.getElementById("l3mCropNew"); if (n){ n.style.display = e.target.value === "__new__" ? "" : "none"; if (e.target.value === "__new__") n.focus(); } } });
   const ro = document.createElement("div"); ro.className = "l3r"; ro.id = "l3rOverlay"; document.body.appendChild(ro);
@@ -767,6 +767,7 @@ function datesTable(list){
   return h + '</tbody></table></div>';
 }
 
+let vtDay = "";
 function varietyTable(list){
   const crops = {};
   RACKS.forEach(rk => TIERS.forEach(t => { const c = rk.tiers[t]; crops[c] = (crops[c] || 0) + posOf(rk.id); }));
@@ -776,14 +777,18 @@ function varietyTable(list){
   // day window runs from 9pm to 9pm: "new" = logged since the last 9pm
   const nowD = new Date(), winStart = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 21, 0, 0);
   if (winStart > nowD) winStart.setDate(winStart.getDate() - 1);
-  const winLog = (state.log || []).filter(e => !e.undone && e.a !== "undo" && new Date(e.t) >= winStart);
+  let winEnd = new Date(8.64e15), hEnd = new Date(8.64e15), pk = null;
+  if (vtDay){ pk = vtDay.split("-").map(Number); winStart.setTime(new Date(pk[0], pk[1] - 1, pk[2] - 1, 21, 0, 0).getTime()); winEnd = new Date(pk[0], pk[1] - 1, pk[2], 21, 0, 0); }
+  const winLog = (state.log || []).filter(e => !e.undone && e.a !== "undo" && new Date(e.t) >= winStart && new Date(e.t) < winEnd);
   const hStart = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 8, 0, 0); if (hStart > nowD) hStart.setDate(hStart.getDate() - 1);
-  const hLog = (state.log || []).filter(e => !e.undone && e.a !== "undo" && new Date(e.t) >= hStart);
+  if (pk){ hStart.setTime(new Date(pk[0], pk[1] - 1, pk[2], 8, 0, 0).getTime()); hEnd = new Date(pk[0], pk[1] - 1, pk[2] + 1, 8, 0, 0); }
+  const hLog = (state.log || []).filter(e => !e.undone && e.a !== "undo" && new Date(e.t) >= hStart && new Date(e.t) < hEnd);
+  const dayNote = vtDay ? "Showing " + fmtFull(vtDay) + ". Daily harvest = plants harvested from 8am that day to 8am the next day. New transplant and Disposed = from 9pm the evening before to 9pm that day. Tray, Approved and Total columns always show current stock." : "";
   const winLbl = (winStart.getDate() + " " + MONTHS[winStart.getMonth()] + " 9pm");
   const dash = (n) => n ? n : "-";
   const SHORTV = { "Mini Red Romaine Lettuce": "Mini Red Romaine", "Garland Chrysanthemum": "Garland Chrysanthemum" };
   const pair = (t, p) => t ? '<b>' + t + '</b><span class="vt-s"> · ' + p + '</span>' : "-";
-  let h = '<div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Tray with<br>Crops</th><th>Old Crops<br>to Remove<br>(Trays)</th><th>New<br>Transplant<br>(Trays)</th><th>New<br>Transplant<br>(PPs)</th><th>Disposed<br>(Wilted)</th><th>Approved<br>Plants<br>(Trays)</th><th>Daily<br>Harvest<br>(PPs)</th><th>Other Cultivar<br>Tray / Plants</th><th>Total plants<br>(Approved only)</th></tr></thead><tbody>';
+  let h = '<div class="vt-day"><label>View day <input type="date" id="vtDay" value="' + esc(vtDay) + '"></label>' + (vtDay ? '<button class="btn" data-action="vtToday">Back to live</button>' : '<span class="vt-s">Live: current day windows</span>') + '</div><div class="vt-wrap"><table class="vt"><thead><tr><th class="l">Variety</th><th>Tray with<br>Crops</th><th>Old Crops<br>to Remove<br>(Trays)</th><th>New<br>Transplant<br>(Trays)</th><th>New<br>Transplant<br>(PPs)</th><th>Disposed<br>(Wilted)</th><th>Approved<br>Plants<br>(Trays)</th><th>Daily<br>Harvest<br>(PPs)</th><th>Other Cultivar<br>Tray / Plants</th><th>Total plants<br>(Approved only)</th></tr></thead><tbody>';
   let tT = 0, tF = 0, tB = 0, tA = 0, tM = 0, tDp = 0, tHp = 0, tDt = 0, tNt = 0, tNp = 0, tAt = 0, tAp = 0, tOt = 0, tOp = 0;
   names.forEach(v => {
     const l = list.filter(x => x.crop === v), maxT = crops[v], mp = maxT * ppt(v);
@@ -800,7 +805,7 @@ function varietyTable(list){
     h += '<tr><td class="l">' + esc(SHORTV[v] || v) + (maxT ? "" : ' <span class="vt-s">(sample)</span>') + '</td><td>' + l.length + (maxT ? '<span class="vt-s"> / ' + maxT + '</span>' : "") + '</td><td>' + dash(fb) + '</td><td>' + dash(nw.length) + '</td><td>' + dash(nwp) + '</td><td title="' + esc(dtip) + '">' + dash(dsp) + '</td><td>' + pair(ap.length, app) + '</td><td>' + dash(hvp) + '</td><td' + (ot.length ? ' class="vt-o" title="' + esc(tip) + '"' : "") + '>' + pair(ot.length, otp) + '</td><td><b>' + app + '</b>' + (maxT ? '<span class="vt-s"> / ' + mp + '</span>' : "") + '</td></tr>';
   });
   h += '<tr class="vt-tot"><td class="l">Total</td><td>' + tF + '<span class="vt-s"> / ' + tT + '</span></td><td>' + dash(tB) + '</td><td>' + dash(tNt) + '</td><td>' + dash(tNp) + '</td><td>' + dash(tDp) + '</td><td>' + pair(tAt, tAp) + '</td><td>' + dash(tHp) + '</td><td>' + pair(tOt, tOp) + '</td><td><b>' + tAp + '</b><span class="vt-s"> / ' + tM + '</span></td></tr></tbody></table></div>';
-  return h + '<p class="hint" style="margin-top:6px;font-size:12px;">Since ' + esc(winLbl) + ' (resets every day at 9pm). New transplant = trays transplanted since then. Disposed = plants disposed since then. Daily harvest quantity = plants harvested since 8am (resets daily at 8am). Hover Other cultivar to see which cultivars. Total plants counts the approved cultivar only.</p>';
+  return h + '<p class="hint" style="margin-top:6px;font-size:12px;">' + (vtDay ? esc(dayNote) : 'Since ' + esc(winLbl) + ' (resets every day at 9pm). New transplant = trays transplanted since then. Disposed = plants disposed since then. Daily harvest quantity = plants harvested since 8am (resets daily at 8am).') + ' Hover Other cultivar to see which cultivars. Total plants counts the approved cultivar only.</p>';
 }
 
 // South: trays 3-13 of T6-T4 on 3S2, T3-T1 on 3S1; trays 1-2 of all tiers on the Buffer tank.
@@ -1397,6 +1402,7 @@ function onClick(e){
   else if (a === "flt"){ const f = t.dataset.f; if (f === "ready" || f === "notfull" || f === "empty"){ flt[f] = !flt[f]; render(); } }
   else if (a === "fltCrop"){ const c = t.dataset.c; if (flt.crops.has(c)) flt.crops.delete(c); else flt.crops.add(c); render(); }
   else if (a === "fltCropClear"){ flt.crops.clear(); render(); }
+  else if (a === "vtToday"){ vtDay = ""; render(); }
   else if (a === "harvestTier" && isAdmin){
     sel.clear(); for (let p = 1; p <= posOf(t.dataset.r); p++){ const k = keyOf(t.dataset.r, +t.dataset.t, p); if (state.trays[k] && state.trays[k].ready) sel.add(k); }
     openExit("harvested");
